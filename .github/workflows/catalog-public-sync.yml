@@ -23,7 +23,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Leer solo ajustes públicos y validar destacados
+      - name: Publicar productos nuevos y disponibilidad desde Firebase
+        run: node scripts/sync-public-catalog.mjs
+      - name: Leer ajustes públicos y validar destacados
         run: |
           node scripts/sync-public-highlights.mjs
           node --input-type=module <<'NODE'
