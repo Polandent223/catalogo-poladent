@@ -667,14 +667,21 @@ async function refreshLivePricing(){
  try{
   const live=await readLivePricing(cfg);
   // Mantener el diseño completo durante la actualización ligera: no reemplazarlo por un bloque parcial.
-  const next=applyLivePricing({products,pricingEnabled,snapshotPriceWarning,storefront:storefrontSettings},live);
+  const next=applyLivePricing({products,pricingEnabled,snapshotPriceWarning,snapshotCapturedAt,storefront:storefrontSettings},live);
   const shown=normalizeStorefront(storefrontSettings||{});
   const incoming=normalizeStorefront(next.storefront||{});
   const highlightsChanged=shown.featured_products_enabled!==incoming.featured_products_enabled||
     shown.featured_products_title!==incoming.featured_products_title||
     shown.featured_products_include_sold_out!==incoming.featured_products_include_sold_out||
     JSON.stringify(shown.featured_product_ids)!==JSON.stringify(incoming.featured_product_ids);
-  const changed=highlightsChanged||next.pricingEnabled!==pricingEnabled||
+  // Detectar nuevas fichas, bajas y cambios de estado además de precios.
+  const structureChanged=products.length!==next.products.length||products.some((p,i)=>{
+    const incoming=next.products[i];
+    return !incoming||p.id!==incoming.id||p.status!==incoming.status||
+      p.brand!==incoming.brand||p.image_url!==incoming.image_url||
+      p.description!==incoming.description||p.area_id!==incoming.area_id;
+  });
+  const changed=structureChanged||highlightsChanged||next.pricingEnabled!==pricingEnabled||
     products.some((p,i)=>p.price_usd!==next.products[i]?.price_usd||
       p.name!==next.products[i]?.name);
   if(!changed)return;
@@ -684,6 +691,19 @@ async function refreshLivePricing(){
   // Al cambiar un nombre, buscar y filtrar con el texto nuevo, sin recargar
   // 255 fichas desde Firestore.
   searchIndex=new Map(products.map(p=>[p.id,normalize(p.name+' '+p.brand+' '+(p.description||''))]));
+  if(structureChanged){
+    const oldBrand=brand.value;
+    const first=element('option','Todas las marcas');first.value='';
+    brand.replaceChildren(first);
+    const brandNames=[...new Set([...products.map(p=>p.brand),...profiles.map(p=>p.name)])].sort();
+    const extra=document.createDocumentFragment();
+    for(const name of brandNames){const option=element('option',name);option.value=name;extra.append(option);}
+    brand.append(extra);
+    brand.value=brandNames.includes(oldBrand)?oldBrand:'';
+    if(!brand.value)activeQuickArea='';
+    cartLines=restoreCart();
+    renderQuickAreas();drawBrands();renderBrandHero();renderStorefront();
+  }
   snapshotPriceWarning=next.snapshotPriceWarning===true;
   if(!pricingEnabled)bcvRate=null;
   $('#catalog-cart-intro').textContent=pricingEnabled
@@ -693,11 +713,17 @@ async function refreshLivePricing(){
   renderProducts();renderCart();
   renderProductHighlights();
   if(selected){
-   selected=products.find(p=>String(p.id)===String(selected.id))||selected;
-   $('#detail-name').textContent=selected.name;
-   $('#detail-image').alt=selected.name;
-   drawDetailPrice(selected);
-   refreshQuickInquiry();
+   const updated=products.find(p=>String(p.id)===String(selected.id));
+   if(!updated){selected=null;if(dialog.open)dialog.close();}
+   else{
+    selected=updated;
+    $('#detail-name').textContent=selected.name;
+    $('#detail-image').alt=selected.name;
+    $('#detail-image').src=imageUrl(selected.image_url);
+    $('#detail-status').textContent=selected.emergency_fallback?'Disponibilidad por confirmar':labels[selected.status];
+    drawDetailPrice(selected);
+    refreshQuickInquiry();
+   }
   }
   if(pricingEnabled&&!wasEnabled)void refreshBcvRate();
  }catch(error){console.warn('Se conserva la última publicación de precios:',error.message);}
