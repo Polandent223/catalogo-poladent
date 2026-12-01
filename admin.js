@@ -1,4 +1,4 @@
-import{configured,login,logout,listProducts,getStorefrontSettings,listAdminOverview,uploadImage,validImage,saveProduct,deleteProduct,importProducts,removeImage,adminCheck,restoreSession,retryImageCleanups,getCustomerPortalAdminHealth,saveCustomerPortalEnabled}from'./catalog-service.js';
+import{configured,login,logout,listProducts,getStorefrontSettings,listAdminOverview,uploadImage,validImage,saveProduct,deleteProduct,importProducts,removeImage,adminCheck,restoreSession,retryImageCleanups,getCustomerPortalAdminHealth,saveCustomerPortalEnabled}from'./catalog-service.js?v=20261201-productos-rapidos1';
 import{initBulkImport}from'./bulk-import.js';
 import{filterAdminProducts}from'./admin-product-filters.js';
 const $=s=>document.querySelector(s),message=$('#admin-message'),form=$('#product-form');let products=[],editing=null,busy=false,visibleLimit=24,productAreas=[];
