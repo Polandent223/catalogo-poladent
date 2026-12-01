@@ -7,6 +7,77 @@ import {normalizeFeaturedProductIds} from './storefront-settings.js?v=20261126-d
 export const LIVE_PRICING_POLL_MS=120000;
 const MAX_PUBLIC_PRICES=5000;
 
+// Sólo cambios recientes; evita consultar 250+ fichas en cada visita pública.
+// El índice vive en el mismo documento que el catálogo ya lee para precios.
+export const MAX_RECENT_PRODUCT_CHANGES=96;
+const PRODUCT_ID_RE=/^[A-Za-z0-9_-]{1,140}$/;
+const VALID_PUBLIC_STATUS=new Set(['available','sold_out']);
+export function compactRecentProduct(product){
+  const updated_at=typeof product?.updated_at==='string'&&Number.isFinite(Date.parse(product.updated_at))
+    ?product.updated_at:new Date().toISOString();
+  if(product?.status==='hidden')return {status:'hidden',updated_at};
+  const name=String(product?.name||'').trim().slice(0,180);
+  const brand=String(product?.brand||'').trim().slice(0,80);
+  const image_url=String(product?.image_url||'');
+  if(!name||!brand||!VALID_PUBLIC_STATUS.has(product?.status)||
+    !/^https:\/\/[^ ]+/i.test(image_url)||image_url.length>1500)
+    throw Error('El producto necesita nombre, marca, disponibilidad e imagen HTTPS para publicarse.');
+  return {
+    name,brand,image_url,status:product.status,
+    description:String(product.description||'').slice(0,700),
+    area_id:/^[a-z0-9-]{1,55}$/.test(String(product.area_id||''))?product.area_id:'',
+    sort_order:Math.max(0,Math.min(100000,Number(product.sort_order)||0)),
+    updated_at
+  };
+}
+export function upsertRecentPublicProducts(current,id,product){
+  const key=String(id||'');
+  if(!PRODUCT_ID_RE.test(key))throw Error('Identificador de producto no válido.');
+  const list=Object.entries(current&&typeof current==='object'&&!Array.isArray(current)?current:{})
+    .filter(([existing,entry])=>PRODUCT_ID_RE.test(existing)&&existing!==key&&
+      entry&&typeof entry==='object'&&!Array.isArray(entry)&&
+      Number.isFinite(Date.parse(entry.updated_at||'')));
+  const entry=compactRecentProduct(product);
+  list.push([key,entry]);
+  list.sort((a,b)=>Date.parse(a[1].updated_at)-Date.parse(b[1].updated_at)
+    ||String(a[0]).localeCompare(String(b[0])));
+  return Object.fromEntries(list.slice(-MAX_RECENT_PRODUCT_CHANGES));
+}
+export function applyRecentPublicProducts(products,recent,snapshotCapturedAt){
+  if(!recent||typeof recent!=='object'||Array.isArray(recent))return products;
+  const cutoff=Date.parse(snapshotCapturedAt||'');
+  const byId=new Map(products.map(p=>[String(p.id),p]));
+  let changed=false;
+  for(const [id,p] of Object.entries(recent).slice(0,MAX_RECENT_PRODUCT_CHANGES)){
+    if(!PRODUCT_ID_RE.test(id)||!p||typeof p!=='object'||Array.isArray(p))continue;
+    const time=Date.parse(p.updated_at||'');
+    if(!Number.isFinite(time)||(Number.isFinite(cutoff)&&time<=cutoff))continue;
+    if(p.status==='hidden'){
+      if(byId.delete(id))changed=true;
+      continue;
+    }
+    if(!VALID_PUBLIC_STATUS.has(p.status)||typeof p.name!=='string'||!p.name.trim()||
+      p.name.length>180||typeof p.brand!=='string'||!p.brand.trim()||p.brand.length>80||
+      typeof p.image_url!=='string'||p.image_url.length>1500||!p.image_url.startsWith('https://'))continue;
+    const old=byId.get(id);
+    const next={
+      ...(old||{}),id,
+      name:p.name,brand:p.brand,image_url:p.image_url,status:p.status,
+      description:typeof p.description==='string'?p.description.slice(0,700):old?.description||'',
+      sort_order:Number.isFinite(Number(p.sort_order))?Number(p.sort_order):0,
+      area_id:typeof p.area_id==='string'?p.area_id:'',
+      updated_at:p.updated_at,
+      emergency_fallback:false
+    };
+    byId.set(id,next);
+    changed=true;
+  }
+  if(!changed)return products;
+  return [...byId.values()].sort((a,b)=>String(a.brand).localeCompare(String(b.brand),'es')||
+    (Number(a.sort_order)||0)-(Number(b.sort_order)||0)||
+    String(a.name).localeCompare(String(b.name),'es'));
+}
+
 export function buildPublicPriceIndex(products,publishedIds){
  const index={};
  for(const [id,p] of products){
@@ -26,7 +97,7 @@ export function parseLivePricingDocument(document){
   throw Error('No se encontró una publicación de precios válida.');
  const enabled=data.pricing.enabled===true;
  const indexed=data.pricing.public_index_version===1;
- const result={enabled,indexed,prices:{},names:{},highlights:null,updatedAt:typeof data.pricing.updated_at==='string'
+ const result={enabled,indexed,prices:{},names:{},recent:{},highlights:null,updatedAt:typeof data.pricing.updated_at==='string'
    ?data.pricing.updated_at:''};
  // Reutilizar la misma lectura de precios, incluso cuando están apagados.
  // Sólo nombres públicos válidos, con sus IDs de producto.
@@ -40,6 +111,9 @@ export function parseLivePricingDocument(document){
    }
   }
  }
+ const recent=data.catalog_recent_products;
+ if(recent&&typeof recent==='object'&&!Array.isArray(recent)&&Object.keys(recent).length<=MAX_RECENT_PRODUCT_CHANGES)
+   result.recent=recent;
  // El mismo documento ya contiene los ajustes del diseño comercial.
  // Leer sólo el bloque de destacados evita nuevas consultas de Firestore.
  const sf=data.storefront;
@@ -87,7 +161,7 @@ export function applyLivePricing(catalog,live){
  const catalogWithHighlights=live.highlights
   ?{...catalog,storefront:{...(catalog.storefront||{}),...live.highlights}}
   :catalog;
- const namedProducts=catalog.products.map(p=>{
+ const namedProducts=applyRecentPublicProducts(catalog.products,live.recent,catalog.snapshotCapturedAt).map(p=>{
   const publicName=Object.prototype.hasOwnProperty.call(names,p.id)?names[p.id]:null;
   return publicName?{...p,name:publicName}:p;
  });
