@@ -8,7 +8,7 @@ import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/12.
 import {normalizeStorefront} from './storefront-settings.js';
 import {normalizeInstagramProfiles} from './instagram-links.js';
 import {cleanUSD} from './catalog-pricing.js';
-import {buildPublicPriceIndex,upsertRecentPublicProducts} from './catalog-live-pricing.js';
+import {buildPublicPriceIndex,upsertRecentPublicProducts} from './catalog-live-pricing.js?v=20261201-productos-rapidos1';
 import {adjustedPriceUSD} from './price-bulk.js';
 import {brandKey,planBrandRename} from './brand-management.js';
 
