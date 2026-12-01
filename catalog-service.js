@@ -1,7 +1,7 @@
 // Mantiene funcionando la edición con Supabase y permite adoptar Firebase sin afectar GitHub Pages.
 const firebaseConfig = window.CATALOGO_FIREBASE || {};
 const usingFirebase = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
-const client = await import(usingFirebase ? './firebase-client.js' : './data-client.js');
+const client = await import(usingFirebase ? './firebase-client.js?v=20261201-productos-rapidos1' : './data-client.js');
 
 export const configured = client.configured;
 export const signedIn = client.signedIn;
