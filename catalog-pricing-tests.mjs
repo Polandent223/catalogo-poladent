@@ -40,7 +40,7 @@ assert.ok(catalog.includes("if(bcvRate){"), 'No inventar conversiones sin tasa v
 const backend=read('firebase-client.js');
 assert.ok(backend.includes("price_usd: cleanUSD(body.price_usd)"));
 assert.ok(backend.includes("if(!pricing.enabled)delete publicProduct.price_usd"), 'No publicar USD antes de activar.');
-assert.ok(backend.includes("if(!pricingEnabled)delete publicProduct.price_usd"), 'No publicar precios importados antes de activar.');
+assert.ok(backend.includes("if(!pricing.enabled)delete publicProduct.price_usd"), 'No publicar precios importados antes de activar.');
 assert.ok(backend.includes('if(published.length>450)'), 'Evitar lotes que excedan el límite seguro.');
 assert.ok(backend.includes('const batch=writeBatch(db);\n  for(const current of published)'), 'Actualizar fichas y bandera en un solo lote.');
 assert.ok(backend.includes("batch.set(doc(db,'catalogPublic',CONTACTS_DOC),data,{merge:true})"), 'Bandera pública atómica.');
