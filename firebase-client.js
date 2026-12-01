@@ -2,13 +2,13 @@
 // Solo se importa cuando CATALOGO_FIREBASE contiene configuración pública.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
-import { getFirestore, collection, doc, getDoc, getDocs, query, where, Timestamp, writeBatch, deleteDoc, deleteField, runTransaction } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { getFirestore, collection, doc, getDoc, getDocs, query, where, Timestamp, writeBatch, deleteDoc, deleteField, FieldPath, runTransaction } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
 import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
 import {normalizeStorefront} from './storefront-settings.js';
 import {normalizeInstagramProfiles} from './instagram-links.js';
 import {cleanUSD} from './catalog-pricing.js';
-import {buildPublicPriceIndex} from './catalog-live-pricing.js';
+import {buildPublicPriceIndex,upsertRecentPublicProducts} from './catalog-live-pricing.js';
 import {adjustedPriceUSD} from './price-bulk.js';
 import {brandKey,planBrandRename} from './brand-management.js';
 
@@ -298,6 +298,32 @@ function markCatalogActive(batch) {
     updated_at: new Date().toISOString()
   });
 }
+// La ficha recién guardada viaja en la MISMA lectura ligera de precios.
+// Sólo se conservan las 96 modificaciones públicas más recientes.
+async function readRecentPublicProducts(){
+ const snapshot=await getDoc(doc(db,'catalogPublic',CONTACTS_DOC));
+ return snapshot.exists()?snapshot.data()?.catalog_recent_products:{};
+}
+function queuePublicRecentChanges(batch,changes,previous,pricingEnabled){
+ const names={},prices={};
+ let recent=previous;
+ for(const [key,product] of changes){
+  recent=upsertRecentPublicProducts(recent,key,product);
+  names[key]=product.status==='hidden'?deleteField():product.name;
+  if(pricingEnabled)
+   prices[key]=product.status==='hidden'||product.price_usd===null||product.price_usd===undefined
+    ?deleteField():product.price_usd;
+ }
+ const patch={kind:'contact_settings',status:'available',catalog_recent_products:recent,public_product_names:names};
+ const mergeFields=['kind','status','catalog_recent_products',
+  ...Object.keys(names).map(key=>new FieldPath('public_product_names',key))];
+ if(pricingEnabled){
+  patch.pricing_public_prices=prices;
+  for(const key of Object.keys(prices))mergeFields.push(new FieldPath('pricing_public_prices',key));
+ }
+ // Reemplazar sólo el índice acotado, sin borrar contactos, diseño ni otros precios.
+ batch.set(doc(db,'catalogPublic',CONTACTS_DOC),patch,{mergeFields});
+}
 function sanitize(body) {
   return {
     name: String(body.name || '').trim().slice(0, 180),
@@ -317,31 +343,17 @@ export async function saveProduct(id, body) {
   await adminCheck();
   const product = sanitize(body);
   if (!product.name || !product.brand || !['available', 'sold_out', 'hidden'].includes(product.status)) throw Error('Completa el nombre, marca y estado válido.');
-  if (!validImage(product.image_url)) throw Error('Falta una imagen pública válida.');
+  if (!validImage(product.image_url)||!product.image_url.startsWith('https://')) throw Error('Necesitas una imagen pública HTTPS válida.');
   const key = id || doc(collection(db, 'catalogProducts')).id;
   const batch = writeBatch(db);
   markCatalogActive(batch);
   batch.set(doc(db, 'catalogProducts', key), product);
-  const pricing=await getPricingSettings();
+  const [pricing,recentBefore]=await Promise.all([getPricingSettings(),readRecentPublicProducts()]);
   const publicProduct={...product};
   if(!pricing.enabled)delete publicProduct.price_usd;
-  if (product.status === 'hidden') batch.delete(doc(db, 'catalogPublic', key));
-  else batch.set(doc(db, 'catalogPublic', key), publicProduct);
-  // El HTML usa un respaldo de GitHub; publicamos también el nombre en el
-  // MISMO documento ligero que ya consulta para los precios. Un solo lote
-  // atómico, sin recargar 255 fichas ni añadir solicitudes desde el navegador.
-  // El mapa se actualiza por ID con merge, preservando todas las otras entradas.
-  const liveProductPatch={
-    kind:'contact_settings',status:'available',
-    public_product_names:{[key]:product.status==='hidden'?deleteField():product.name}
-  };
-  if(pricing.enabled){
-    // Índice ligero para clientes: misma operación atómica que la ficha.
-    liveProductPatch.pricing_public_prices={
-      [key]:product.status==='hidden'||product.price_usd===null?deleteField():product.price_usd
-    };
-  }
-  batch.set(doc(db,'catalogPublic',CONTACTS_DOC),liveProductPatch,{merge:true});
+  if(product.status==='hidden')batch.delete(doc(db,'catalogPublic',key));
+  else batch.set(doc(db,'catalogPublic',key),publicProduct);
+  queuePublicRecentChanges(batch,[[key,product]],recentBefore,pricing.enabled);
   await batch.commit();
   return key;
 }
@@ -351,6 +363,7 @@ export async function saveProduct(id, body) {
 export async function deleteProduct(product) {
   await adminCheck();
   if (!product?.id) throw Error('No encontramos el producto que quieres eliminar.');
+  const recentBefore=await readRecentPublicProducts();
   const needsCloudinaryCleanup = typeof product.image_path === 'string'
     && product.image_path.startsWith('cloudinary:');
   const cleanupRef = needsCloudinaryCleanup ? doc(collection(db, 'catalogProducts')) : null;
@@ -366,12 +379,7 @@ export async function deleteProduct(product) {
   }
   batch.delete(doc(db, 'catalogProducts', product.id));
   batch.delete(doc(db, 'catalogPublic', product.id));
-  batch.set(doc(db,'catalogPublic',CONTACTS_DOC),{
-    kind:'contact_settings',status:'available',
-    public_product_names:{[String(product.id)]:deleteField()},
-    pricing_public_prices:{
-    [String(product.id)]:deleteField()
-  }},{merge:true});
+  queuePublicRecentChanges(batch,[[String(product.id),{status:'hidden',updated_at:new Date().toISOString()}]],recentBefore,true);
   await batch.commit();
   if (!cleanupRef) {
     // Para imágenes externas no somos propietarios del archivo.
@@ -423,19 +431,23 @@ export async function importProducts(rows) {
   if (!rows.length) return;
   const batch = writeBatch(db);
   markCatalogActive(batch);
-  const pricingEnabled=(await getPricingSettings()).enabled;
-  for (const body of rows) {
-    const product = sanitize(body);
-    if (!product.name || !product.brand || !['available', 'sold_out', 'hidden'].includes(product.status)
-        || !validImage(product.image_url)) throw Error('Producto incompleto en la importación: ' + (product.name || 'sin nombre'));
-    const key = doc(collection(db, 'catalogProducts')).id;
-    batch.set(doc(db, 'catalogProducts', key), product);
-    if (product.status !== 'hidden') {
-      const publicProduct={...product};
-      if(!pricingEnabled)delete publicProduct.price_usd;
-      batch.set(doc(db, 'catalogPublic', key), publicProduct);
-    }
+  const [pricing,recentBefore]=await Promise.all([getPricingSettings(),readRecentPublicProducts()]);
+  const changes=[];
+  for(const body of rows){
+   const product=sanitize(body);
+   if(!product.name||!product.brand||!['available','sold_out','hidden'].includes(product.status)||
+      !validImage(product.image_url)||!product.image_url.startsWith('https://'))
+     throw Error('Producto incompleto o sin imagen HTTPS en la importación: '+(product.name||'sin nombre'));
+   const key=doc(collection(db,'catalogProducts')).id;
+   batch.set(doc(db,'catalogProducts',key),product);
+   if(product.status!=='hidden'){
+    const publicProduct={...product};
+    if(!pricing.enabled)delete publicProduct.price_usd;
+    batch.set(doc(db,'catalogPublic',key),publicProduct);
+   }
+   changes.push([key,product]);
   }
+  queuePublicRecentChanges(batch,changes,recentBefore,pricing.enabled);
   await batch.commit();
 }
 export function validImage(value) {
