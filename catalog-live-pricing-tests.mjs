@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {
  LIVE_PRICING_POLL_MS,buildPublicPriceIndex,parseLivePricingDocument,
- readLivePricing,applyLivePricing,compactRecentProduct,upsertRecentPublicProducts,
+ readLivePricing,applyLivePricing,parseLivePricingData,compactRecentProduct,upsertRecentPublicProducts,
  applyRecentPublicProducts,MAX_RECENT_PRODUCT_CHANGES
 } from './catalog-live-pricing.js';
 const read=file=>readFileSync(new URL('./'+file,import.meta.url),'utf8');
@@ -30,6 +30,8 @@ const doc={fields:{
  }}}
 }};
 const live=parseLivePricingDocument(doc);
+const sdkData={kind:'contact_settings',pricing:{enabled:true,public_index_version:1},pricing_public_prices:{rodio:1.77,equipo:120.5},public_product_names:{rodio:'Material de rodio actualizado'}};
+assert.equal(parseLivePricingData(sdkData).names.rodio,'Material de rodio actualizado','La escucha SDK debe usar el mismo validador que REST.');
 assert.equal(live.enabled,true);
 assert.equal(live.indexed,true);
 assert.deepEqual(live.prices,index);
