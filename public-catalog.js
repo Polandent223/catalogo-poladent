@@ -1,5 +1,5 @@
 import {loadPublicCatalog} from './catalog-public-data.js';
-import {readLivePricing,applyLivePricing,LIVE_PRICING_POLL_MS} from './catalog-live-pricing.js?v=20261201-productos-rapidos1';
+import {readLivePricing,applyLivePricing,LIVE_PRICING_POLL_MS} from './catalog-live-pricing.js?v=20261211-pwa1';
 import {normalizeInstagramProfiles} from './instagram-links.js';
 import {loadPublicSnapshot,restoreLocallyVerifiedCatalog,saveLocallyVerifiedCatalog} from './catalog-public-snapshot.js';
 import {loadEmergencyCatalog} from './catalog-emergency.js';
