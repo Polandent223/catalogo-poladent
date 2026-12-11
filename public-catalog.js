@@ -1,5 +1,5 @@
 import {loadPublicCatalog} from './catalog-public-data.js';
-import {readLivePricing,applyLivePricing,LIVE_PRICING_POLL_MS} from './catalog-live-pricing.js?v=20261201-productos-rapidos1';
+import {readLivePricing,applyLivePricing,LIVE_PRICING_POLL_MS} from './catalog-live-pricing.js?v=20261211-pwa1';
 import {normalizeInstagramProfiles} from './instagram-links.js';
 import {loadPublicSnapshot,restoreLocallyVerifiedCatalog,saveLocallyVerifiedCatalog} from './catalog-public-snapshot.js';
 import {loadEmergencyCatalog} from './catalog-emergency.js';
@@ -659,13 +659,11 @@ function updateBcvBanner(){
    :'Tasa BCV temporalmente no disponible: mostramos USD, sin calcular bolívares.');
 }
 // Estado USD desde un único documento público, sin descargar fichas ni imágenes.
-async function refreshLivePricing(){
- if(!catalogLoaded||livePricingInFlight)return;
- const cfg=window.CATALOGO_FIREBASE||{};
- if(!cfg.apiKey||!cfg.projectId)return;
- livePricingInFlight=true;lastLivePricingCheck=Date.now();
- try{
-  const live=await readLivePricing(cfg);
+// UI de productos compartida entre REST de respaldo y Firestore en vivo.
+let catalogRealtimeReady=false;
+function applyLivePricingUpdate(live){
+ if(!catalogLoaded)return;
+ lastLivePricingCheck=Date.now();
   // Mantener el diseño completo durante la actualización ligera: no reemplazarlo por un bloque parcial.
   const next=applyLivePricing({products,pricingEnabled,snapshotPriceWarning,snapshotCapturedAt,storefront:storefrontSettings},live);
   const shown=normalizeStorefront(storefrontSettings||{});
@@ -726,8 +724,30 @@ async function refreshLivePricing(){
    }
   }
   if(pricingEnabled&&!wasEnabled)void refreshBcvRate();
- }catch(error){console.warn('Se conserva la última publicación de precios:',error.message);}
+}
+async function refreshLivePricing(){
+ if(!catalogLoaded||livePricingInFlight)return;
+ const cfg=window.CATALOGO_FIREBASE||{};
+ if(!cfg.apiKey||!cfg.projectId)return;
+ livePricingInFlight=true;
+ try{applyLivePricingUpdate(await readLivePricing(cfg));}
+ catch(error){console.warn('Se conserva la última publicación de precios:',error.message);}
  finally{livePricingInFlight=false;}
+}
+function startRealtimeUpdates(cfg){
+ // Un listener público para altas, nombres, bajas, fotografías, stock y precios.
+ void import('./catalog-realtime.js?v=20261211-pwa1').then(({startCatalogRealtime})=>{
+  startCatalogRealtime(cfg,live=>{
+   catalogRealtimeReady=true;
+   applyLivePricingUpdate(live);
+  },error=>{
+   catalogRealtimeReady=false;
+   console.warn('Listener en vivo temporalmente no disponible:',error?.message||error);
+  });
+ }).catch(error=>{
+  catalogRealtimeReady=false;
+  console.warn('Se usarán revisiones periódicas de respaldo:',error?.message||error);
+ });
 }
 async function refreshBcvRate(){
  if(!pricingEnabled)return;
@@ -1321,11 +1341,12 @@ async function load(){
     renderBrandHero();
     renderProducts();
     renderStorefront();
-    // Revisión moderada para evitar cuota de Firebase agotada.
-    // Los nuevos visitantes ven el estado actual al entrar; las pestañas
-    // abiertas se actualizan cada dos minutos o al recuperar el foco.
+    // Listener en vivo. Respaldo REST moderado si hay errores de conexión.
     if(cfg.apiKey&&cfg.projectId){
-      setInterval(()=>{if(document.visibilityState==='visible')void refreshLivePricing();},LIVE_PRICING_POLL_MS);
+      startRealtimeUpdates(cfg);
+      setInterval(()=>{
+        if(document.visibilityState==='visible'&&!catalogRealtimeReady)void refreshLivePricing();
+      },LIVE_PRICING_POLL_MS);
       document.addEventListener('visibilitychange',()=>{
         if(document.visibilityState==='visible'&&Date.now()-lastLivePricingCheck>15000)
           void refreshLivePricing();
@@ -1333,6 +1354,7 @@ async function load(){
       window.addEventListener('focus',()=>{
         if(Date.now()-lastLivePricingCheck>15000)void refreshLivePricing();
       });
+      window.addEventListener('online',()=>void refreshLivePricing());
     }
     void startOptionalCustomerPortal();
     if(previewStorefront && window.parent!==window)

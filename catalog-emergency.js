@@ -12,8 +12,14 @@ export async function loadEmergencyCatalog(request=fetch,baseUrl=new URL('./',im
  const products=data.products.map(raw=>{
    const id=String(raw?.id||''),name=String(raw?.name||''),
      brand=String(raw?.brand||''),image_url=String(raw?.image_url||'');
-   if(!/^[A-Za-z0-9_-]{1,140}$/.test(id)||ids.has(id)||!name||!brand||name.length>180||
-     !/^https:\/\/(?:res\.cloudinary\.com\/|polandent223\.github\.io\/catalogo-poladent\/imagenes\/)/.test(image_url))
+   const trustedImage=(
+     /^https:\/\/res\.cloudinary\.com\//.test(image_url)||
+     /^https:\/\/polandent223\.github\.io\/catalogo-poladent\/imagenes\/[A-Za-z0-9_.-]+\.(png|jpe?g|webp)$/i.test(image_url)||
+     /^https:\/\/ahclnyrpimahkvdozgbk\.supabase\.co\/storage\/v1\/object\/public\/product-images\/[A-Za-z0-9/_%.-]+\.(png|jpe?g|webp)$/i.test(image_url)&&
+       !image_url.includes('..')&&!/%2e/i.test(image_url)
+   );
+   if(!/^[A-Za-z0-9_-]{1,140}$/.test(id)||ids.has(id)||!name||!brand||
+      name.length>180||!trustedImage)
      throw Error('Producto del respaldo no válido.');
    ids.add(id);
    return {id,name,brand,image_url,description:String(raw.description||'').slice(0,230),

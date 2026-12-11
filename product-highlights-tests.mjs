@@ -97,7 +97,7 @@ assert.ok(style.includes('#product-highlights[hidden]{display:none!important}'))
 assert.ok(style.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
 // La versión de los módulos que dibujan destacados debe ser idéntica en PC y móvil.
 const assetVersion='20261126-destacados-pc1';
-const dataVersion='20261201-productos-rapidos1';
+const dataVersion='20261211-pwa1';
 assert.ok(page.includes('catalog-style.css?v='+assetVersion));
 assert.ok(page.includes('welcome.js?v='+dataVersion));
 assert.ok(read('welcome.js').includes('public-catalog.js?v='+dataVersion));

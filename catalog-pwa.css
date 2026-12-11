@@ -1,0 +1,15 @@
+
+/* La app instalable mantiene íntegro el diseño y las tarjetas del catálogo. */
+.catalog-install-btn{flex-shrink:0;margin-left:auto;border:1px solid #d8eaf1;background:#e8f7f8;color:#0b4860;border-radius:999px;padding:9px 15px;font-size:12px;font-weight:850;cursor:pointer}
+.catalog-install-btn:hover,.catalog-install-btn:focus-visible{background:#c8edf2}
+.catalog-pwa-banner{display:flex;justify-content:space-between;align-items:center;gap:14px;background:#eff8f9;border:1px solid #c9e0e5;border-radius:14px;margin:15px 0 18px;padding:13px 17px}
+.catalog-pwa-banner strong{display:block;color:#0a4a65;font-size:13px}
+.catalog-pwa-banner p{margin:5px 0 0;color:#577685;font-size:12px;line-height:1.45}
+.catalog-pwa-guide{padding:17px 19px;border:1px solid #abd7e0;border-radius:12px;background:#fcfefe;margin:0 0 20px}
+.catalog-pwa-guide[hidden],.catalog-pwa-banner[hidden],.catalog-install-btn[hidden],.catalog-offline-alert[hidden]{display:none!important}
+.catalog-pwa-guide-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.catalog-pwa-guide h2{font-size:17px;margin:0;color:#12465e}
+.catalog-pwa-guide p{font-size:13px;line-height:1.55;color:#536c78;margin:10px 0 0}
+.catalog-pwa-close{border:1px solid #a6cbd5;border-radius:8px;background:white;color:#215b6f;padding:7px 11px;cursor:pointer}
+.catalog-offline-alert{background:#fff3d6;border:1px solid #dbbd70;border-radius:10px;padding:13px 16px;margin:12px 0;color:#6f541c;font-size:13px;font-weight:720}
+@media(max-width:650px){.catalog-pwa-banner{flex-direction:column;align-items:stretch}.catalog-pwa-banner button{width:100%}.catalog-install-btn{font-size:11px;padding:8px 11px}}

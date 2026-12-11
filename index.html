@@ -1,6 +1,12 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Catálogo odontológico y laboratorio dental | POLADENT Casa Dental</title>
 <meta name="description" content="Explora productos odontológicos y para laboratorio dental en POLADENT Casa Dental. Busca por marca, revisa disponibilidad y consulta por WhatsApp.">
 <meta name="theme-color" content="#09294c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="POLADENT">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://catalogopoladent.com/">
 <meta property="og:type" content="website">
@@ -10,7 +16,7 @@
 <meta property="og:description" content="Explora nuestras marcas y productos para consultorio y laboratorio dental. Consulta disponibilidad por WhatsApp.">
 <meta property="og:url" content="https://catalogopoladent.com/">
 <meta name="twitter:card" content="summary">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"POLADENT Casa Dental","url":"https://catalogopoladent.com/","inLanguage":"es","description":"Catálogo de productos odontológicos y de laboratorio dental por marcas."}</script><script type="application/ld+json" id="poladent-business-schema">{"@context":"https://schema.org","@type":"Organization","name":"POLADENT Casa Dental","legalName":"POLADENT Casa Dental","taxID":"J-401910769","url":"https://catalogopoladent.com/","description":"Distribución de productos para odontología y laboratorio dental. Compra directa y retiro en las sedes de Valencia y Maracay.","telephone":"+58-422-6710634","location":[{"@type":"Store","name":"POLADENT sede Principal Valencia","telephone":"+58-422-6710634","address":{"@type":"PostalAddress","streetAddress":"Calle 137 Los Sauces, San José, edificio 137, piso 3, local 19","addressLocality":"Valencia","addressRegion":"Carabobo","addressCountry":"VE"}},{"@type":"Store","name":"POLADENT sede Maracay","telephone":"+58-422-6710634","address":{"@type":"PostalAddress","streetAddress":"Torre Sindoni, PB, local N13","addressLocality":"Maracay","addressRegion":"Aragua","addressCountry":"VE"}}]}</script><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="catalog-style.css?v=20261126-destacados-pc1"></head><body>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"POLADENT Casa Dental","url":"https://catalogopoladent.com/","inLanguage":"es","description":"Catálogo de productos odontológicos y de laboratorio dental por marcas."}</script><script type="application/ld+json" id="poladent-business-schema">{"@context":"https://schema.org","@type":"Organization","name":"POLADENT Casa Dental","legalName":"POLADENT Casa Dental","taxID":"J-401910769","url":"https://catalogopoladent.com/","description":"Distribución de productos para odontología y laboratorio dental. Compra directa y retiro en las sedes de Valencia y Maracay.","telephone":"+58-422-6710634","location":[{"@type":"Store","name":"POLADENT sede Principal Valencia","telephone":"+58-422-6710634","address":{"@type":"PostalAddress","streetAddress":"Calle 137 Los Sauces, San José, edificio 137, piso 3, local 19","addressLocality":"Valencia","addressRegion":"Carabobo","addressCountry":"VE"}},{"@type":"Store","name":"POLADENT sede Maracay","telephone":"+58-422-6710634","address":{"@type":"PostalAddress","streetAddress":"Torre Sindoni, PB, local N13","addressLocality":"Maracay","addressRegion":"Aragua","addressCountry":"VE"}}]}</script><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="catalog-style.css?v=20261126-destacados-pc1"><link rel="stylesheet" href="catalog-pwa.css?v=20261211-pwa1"></head><body>
 <div id="welcome-loading" role="status" aria-live="polite">POLADENT <span>Casa Dental</span></div>
 <section id="welcome-screen" class="welcome-screen" aria-label="Bienvenido a POLADENT" hidden>
   <div class="welcome-art">
@@ -24,8 +30,17 @@
   </div>
 </section>
 <div id="catalog-app" hidden>
-<header><a class="brand" href="./"><img id="premium-brand-logo" alt="Logotipo oficial de POLADENT" hidden>POLADENT<span>CASA DENTAL</span></a><div class="edition">ODONTOLOGÍA Y<b>LABORATORIO DENTAL</b></div></header>
+<header><a class="brand" href="./"><img id="premium-brand-logo" alt="Logotipo oficial de POLADENT" hidden>POLADENT<span>CASA DENTAL</span></a><button type="button" class="catalog-install-btn" data-install-catalog>⬇ Instalar app</button><div class="edition">ODONTOLOGÍA Y<b>LABORATORIO DENTAL</b></div></header>
 <main><section class="intro"><div><p class="eyebrow">NUESTROS PRODUCTOS</p><h1>Tu catálogo.<br>Todas nuestras marcas.</h1><p>Encuentra los productos para tu consultorio y laboratorio.</p></div><p class="outline">Consulta productos por marca y disponibilidad.</p></section>
+<div class="catalog-pwa-banner" id="catalog-pwa-banner">
+ <div><strong>📲 Lleva POLADENT en tu teléfono</strong><p>Instala el catálogo y consulta productos actualizados, precios y cotizaciones por WhatsApp.</p></div>
+ <button type="button" class="catalog-install-btn" data-install-catalog>Instalar catálogo gratis</button>
+</div>
+<div id="catalog-offline-alert" class="catalog-offline-alert" role="status" hidden>Sin conexión. Los precios y la disponibilidad pueden haber cambiado: vuelve a conectarte para confirmarlos.</div>
+<section id="catalog-pwa-guide" class="catalog-pwa-guide" aria-label="Instalar catálogo" hidden>
+ <div class="catalog-pwa-guide-head"><h2>Instalar el catálogo POLADENT</h2><button id="catalog-pwa-close" type="button" class="catalog-pwa-close" aria-label="Cerrar instrucciones">Cerrar</button></div>
+ <p id="catalog-pwa-instructions"></p>
+</section>
 <section id="storefront-home" class="storefront-home" aria-label="Presentación comercial POLADENT" hidden>
   <div id="storefront-hero" class="storefront-hero">
     <picture id="storefront-picture" class="storefront-picture" hidden>
@@ -220,4 +235,4 @@
 <a href="#official-locations" id="footer-locations" hidden>Conoce nuestras sedes</a>
 <a id="footer-whatsapp" href="https://wa.me/584226710634" target="_blank" rel="noopener noreferrer">Contactar por WhatsApp</a>
 <span id="footer-instagram" class="footer-instagram" aria-label="Síguenos en Instagram" hidden></span>
-<a href="aviso-estadisticas.html">Privacidad y estadísticas</a></footer></div><noscript><p>POLADENT Casa Dental: para navegar el catálogo interactivo necesitas JavaScript. También puedes consultar el <a href="adalta.html">catálogo ADALTA</a>.</p></noscript><script src="config.js"></script><script src="catalogo.js"></script><script type="module" src="welcome.js?v=20261201-productos-rapidos1"></script></body></html>
+<a href="aviso-estadisticas.html">Privacidad y estadísticas</a></footer></div><noscript><p>POLADENT Casa Dental: para navegar el catálogo interactivo necesitas JavaScript. También puedes consultar el <a href="adalta.html">catálogo ADALTA</a>.</p></noscript><script src="config.js"></script><script src="catalogo.js"></script><script type="module" src="welcome.js?v=20261211-pwa1"></script><script src="catalog-install.js?v=20261211-pwa1" defer></script></body></html>

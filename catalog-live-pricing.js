@@ -92,8 +92,11 @@ export function buildPublicPriceIndex(products,publishedIds){
 export function parseLivePricingDocument(document){
  const raw=document?.fields;
  if(!raw||typeof raw!=='object')throw Error('Sin ajustes públicos de precios.');
- const data=Object.fromEntries(Object.entries(raw).map(([key,value])=>[key,decodeFirestoreValue(value)]));
- if(data.kind!=='contact_settings'||typeof data.pricing?.enabled!=='boolean')
+ return parseLivePricingData(Object.fromEntries(Object.entries(raw).map(([key,value])=>[key,decodeFirestoreValue(value)])));
+}
+// El listener en vivo utiliza la misma validación que la lectura REST.
+export function parseLivePricingData(data){
+ if(!data||data.kind!=='contact_settings'||typeof data.pricing?.enabled!=='boolean')
   throw Error('No se encontró una publicación de precios válida.');
  const enabled=data.pricing.enabled===true;
  const indexed=data.pricing.public_index_version===1;
