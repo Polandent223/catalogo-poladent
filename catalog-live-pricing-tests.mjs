@@ -106,7 +106,7 @@ assert.ok(admin.includes('revertedPrices[row.id]=row.before===null?deleteField()
 const publicCode=read('public-catalog.js');
 assert.ok(publicCode.includes('await readLivePricing(cfg)'));
 assert.ok(publicCode.includes('data=applyLivePricing(data,live)'));
-assert.ok(publicCode.includes('setInterval(()=>{if(document.visibilityState'));
+assert.ok(publicCode.includes("if(document.visibilityState==='visible'&&!catalogRealtimeReady)"), 'Respaldo sólo cuando falle el listener en vivo.');
 assert.ok(publicCode.includes('void refreshLivePricing();'));
 assert.ok(publicCode.includes('p.name!==next.products[i]?.name'));
 assert.ok(publicCode.includes("$('#detail-name').textContent=selected.name"));
