@@ -13,3 +13,9 @@
 .catalog-pwa-close{border:1px solid #a6cbd5;border-radius:8px;background:white;color:#215b6f;padding:7px 11px;cursor:pointer}
 .catalog-offline-alert{background:#fff3d6;border:1px solid #dbbd70;border-radius:10px;padding:13px 16px;margin:12px 0;color:#6f541c;font-size:13px;font-weight:720}
 @media(max-width:650px){.catalog-pwa-banner{flex-direction:column;align-items:stretch}.catalog-pwa-banner button{width:100%}.catalog-install-btn{font-size:11px;padding:8px 11px}}
+
+/* Ícono verdadero de POLADENT en el paso de instalación. */
+.catalog-pwa-identity{display:flex;align-items:center;gap:13px;background:#eff7fa;border:1px solid #d6e8ec;border-radius:12px;padding:11px;margin:12px 0 3px}
+.catalog-pwa-identity img{display:block;width:72px;height:72px;object-fit:contain;flex-shrink:0;background:#fff;border-radius:16px;border:1px solid #e0e7ee}
+.catalog-pwa-identity strong{display:block;color:#164d69;font-size:14px;font-weight:900}
+.catalog-pwa-identity small{display:block;color:#496f80;font-size:12px;line-height:1.45;margin-top:5px}
