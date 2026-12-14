@@ -276,6 +276,34 @@ module.exports=({admin,store,requireAdmin})=>{
    return {status};
   }catch(e){throw outError(e)}
  });
+ const adminReassign=onCall({...opts,maxInstances:4},async req=>{
+  try{
+   await requireAdmin(req);
+   const code=String(req.data?.code||''),newSeller=String(req.data?.seller_code||'').toUpperCase();
+   if(!refRE.test(code)||!codeRE.test(newSeller))throw err('invalid-argument','Referencia o vendedor inválido.');
+   const ref=quoteRef(code),target=sellerRef(newSeller);
+   const outcome=await store.runTransaction(async tx=>{
+    const [qSnap,sSnap]=await Promise.all([tx.get(ref),tx.get(target)]);
+    const quote=qSnap.data(),seller=sSnap.data();
+    if(!quote)throw err('not-found','Cotización no encontrada.');
+    if(!seller||seller.active!==true||!branches.includes(seller.branch))
+      throw err('failed-precondition','El vendedor de destino no está activo.');
+    if(['pagada','entregada','cancelada'].includes(quote.status))
+      throw err('failed-precondition','No se puede reasignar una venta cerrada.');
+    if(quote.seller_code===newSeller)return {changed:false,code,branch:quote.branch,seller_code:newSeller};
+    const updated=stamp();
+    tx.update(ref,{
+      seller_code:newSeller,branch:seller.branch,updated_at:updated,
+      assignment_history:admin.firestore.FieldValue.arrayUnion({
+       at:updated,from_seller:quote.seller_code,to_seller:newSeller,
+       from_branch:quote.branch,to_branch:seller.branch,actor:req.auth.uid
+      })
+    });
+    return {changed:true,code,branch:seller.branch,seller_code:newSeller};
+   });
+   return outcome;
+  }catch(e){throw outError(e)}
+ });
  const adminOverview=onCall(opts,async req=>{
   try{
    await requireAdmin(req);
@@ -286,5 +314,5 @@ module.exports=({admin,store,requireAdmin})=>{
    }})};
   }catch(e){throw outError(e)}
  });
- return {sellerSetup,adminSellers,sellerLogin,sellerOpen,sellerSave,publicView,sellerStatus,adminStatus,adminOverview};
+ return {sellerSetup,adminSellers,sellerLogin,sellerOpen,sellerSave,publicView,sellerStatus,adminStatus,adminReassign,adminOverview};
 };
