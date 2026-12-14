@@ -50,7 +50,7 @@ jobs:
       - name: Desplegar únicamente el módulo de cotizaciones
         run: |
           npx --yes firebase-tools@15 deploy --project catalogo-poladent --non-interactive --only \
-            "functions:customer-portal:quoteSellerSetup,functions:customer-portal:quoteAdminSellers,functions:customer-portal:quoteSellerLogin,functions:customer-portal:quoteSellerOpen,functions:customer-portal:quoteSellerSave,functions:customer-portal:quotePublicView,functions:customer-portal:quoteSellerStatus,functions:customer-portal:quoteAdminStatus,functions:customer-portal:quoteAdminOverview"
+            "functions:customer-portal:quoteSellerSetup,functions:customer-portal:quoteAdminSellers,functions:customer-portal:quoteSellerLogin,functions:customer-portal:quoteSellerOpen,functions:customer-portal:quoteSellerSave,functions:customer-portal:quotePublicView,functions:customer-portal:quoteSellerStatus,functions:customer-portal:quoteAdminStatus,functions:customer-portal:quoteAdminReassign,functions:customer-portal:quoteAdminOverview"
       - name: Finalización
         run: |
           echo 'Funciones publicadas sin modificar reglas, hosting ni datos existentes.'
