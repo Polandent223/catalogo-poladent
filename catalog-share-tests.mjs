@@ -7,7 +7,7 @@ const css=read('catalog-pwa.css');
 assert.ok(html.includes('id="catalog-share-button"'));
 assert.ok(html.includes('id="catalog-share-feedback"'));
 assert.ok(html.includes('catalog-share.js?v=20261214-share1'));
-assert.ok(css.includes('#catalog-share-button'));
+assert.ok(css.includes('.catalog-share-button'));
 assert.ok(script.includes('navigator.share(shareData)'));
 assert.ok(script.includes('navigator.clipboard.writeText(catalogUrl)'));
 assert.ok(!script.includes('localStorage')&&!script.includes('Firestore'));
