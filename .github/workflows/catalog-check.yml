@@ -32,6 +32,12 @@ jobs:
           node --input-type=module --check < cotizaciones-vendedor.js
           node --input-type=module --check < cotizacion-revisada.js
           node --input-type=module --check < cotizaciones-admin.js
+          for f in spark-quote-core.js cotizaciones-gratis-admin.js cotizaciones-gratis-vendedor.js cotizacion-gratis-revisada.js; do node --input-type=module --check < "$f"; done
+      - name: Probar reglas de Firestore para cotizaciones sin Blaze
+        run: |
+          java -version
+          npm install --no-save --no-audit --no-fund @firebase/rules-unit-testing@5 firebase@12
+          npx --yes firebase-tools@15.22.3 emulators:exec --project demo-poladent-spark --config firebase.spark-tests.json --only firestore "node spark-quote-rules-tests.mjs"
       - name: Probar portal opcional y protección de cotizaciones
         run: node customer-portal-tests.mjs
       - name: Comprobar filtros de productos en administración
