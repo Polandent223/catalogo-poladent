@@ -226,28 +226,48 @@ module.exports=({admin,store,requireAdmin})=>{
  const sellerStatus=onCall(opts,async req=>{
   try{
    const seller=await checkSession(req.data?.token),code=String(req.data?.code||'');
-   await getQuoteOwned(code,seller);
+   if(!refRE.test(code))throw err('invalid-argument','Referencia inválida.');
    const status=String(req.data?.status||'');
-   if(!['aceptada','pago_pendiente','pago_por_verificar','pagada','entregada','cancelada'].includes(status))
-    throw err('invalid-argument','Estado no válido.');
-   const snap=await quoteRef(code).get(),old=snap.data();
-   if(old.revision<1)throw err('failed-precondition','Revisa la cotización antes de cambiar el estado.');
-   if(['pagada','entregada','cancelada'].includes(old.status))throw err('failed-precondition','La venta ya está cerrada.');
-   if(status==='pagada'||status==='entregada')throw err('permission-denied',
-     'El pago y la entrega requieren confirmación del administrador.');
-   await quoteRef(code).update({status,updated_at:stamp()});
+   if(!['aceptada','pago_pendiente','pago_por_verificar','cancelada'].includes(status))
+    throw err('invalid-argument','Estado no autorizado para vendedor.');
+   await store.runTransaction(async tx=>{
+    const ref=quoteRef(code),snap=await tx.get(ref),old=snap.data();
+    if(!old||old.seller_code!==seller.id)throw err('permission-denied','Esta cotización pertenece a otro vendedor.');
+    if(old.revision<1)throw err('failed-precondition','Revisa la cotización antes de cambiar el estado.');
+    if(['pagada','entregada','cancelada'].includes(old.status))
+      throw err('failed-precondition','La venta ya está cerrada.');
+    const updated=stamp();
+    tx.update(ref,{status,updated_at:updated,
+     status_history:admin.firestore.FieldValue.arrayUnion({
+      status,at:updated,actor:seller.id,role:'seller'
+     })});
+   });
    return {status};
   }catch(e){throw outError(e)}
  });
  const adminStatus=onCall(opts,async req=>{
   try{
-   await requireAdmin(req);
    const code=String(req.data?.code||''),status=String(req.data?.status||'');
    if(!refRE.test(code)||!['pagada','entregada','cancelada'].includes(status))
     throw err('invalid-argument','Datos inválidos.');
-   const ref=quoteRef(code),snap=await ref.get();
-   if(!snap.exists||snap.data().revision<1)throw err('not-found','Cotización no encontrada.');
-   await ref.update({status,updated_at:stamp()});return {status};
+   await requireAdmin(req);
+   await store.runTransaction(async tx=>{
+    const ref=quoteRef(code),snap=await tx.get(ref),old=snap.data();
+    if(!old||old.revision<1)throw err('not-found','Cotización no encontrada.');
+    if(old.status==='entregada'||old.status==='cancelada')
+      throw err('failed-precondition','Operación finalizada; no puede modificarse.');
+    if(status==='entregada'&&old.status!=='pagada')
+      throw err('failed-precondition','Verifica el pago antes de confirmar la entrega.');
+    if(status==='pagada'&&old.status==='pagada')return;
+    if(status==='cancelada'&&old.status==='pagada')
+      throw err('failed-precondition','Una venta pagada necesita una devolución formal.');
+    const updated=stamp();
+    tx.update(ref,{status,updated_at:updated,
+     status_history:admin.firestore.FieldValue.arrayUnion({
+      status,at:updated,actor:req.auth.uid,role:'admin'
+     })});
+   });
+   return {status};
   }catch(e){throw outError(e)}
  });
  const adminOverview=onCall(opts,async req=>{
