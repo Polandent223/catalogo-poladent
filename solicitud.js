@@ -107,4 +107,4 @@ $('#summary-copy').addEventListener('click',async()=>{
 displaySummary();
 
 // La revisión está protegida con código y PIN de vendedor, no es editable públicamente.
-$('#summary-seller').href=new URL('cotizaciones-vendedor.html'+location.hash,location.href).href;
+$('#summary-seller').href=new URL('cotizaciones-gratis-vendedor.html'+location.hash,location.href).href;
