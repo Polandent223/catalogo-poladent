@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#103a75">
+<title>Revisión de cotización | POLADENT</title>
+<link rel="stylesheet" href="cotizaciones-vendedor.css"></head>
+<body>
+<header><a href="./">POLADENT <small>CASA DENTAL</small></a><span>Revisión de cotizaciones</span></header>
+<main>
+ <section class="card" id="login-screen">
+  <p class="eyebrow">Acceso del vendedor</p><h1>Revisar solicitud</h1>
+  <p>Abre el enlace recibido por WhatsApp y entra con tu código y PIN personal.</p>
+  <form id="login-form">
+   <label>Código del vendedor <input id="seller-code" required maxlength="16" placeholder="VEN-001" autocapitalize="characters" autocomplete="username"></label>
+   <label>PIN privado <input id="seller-pin" required type="password" autocomplete="current-password" placeholder="Tu PIN personal"></label>
+   <button type="submit">Entrar y revisar pedido</button>
+  </form>
+  <p class="help">Por seguridad, tu código de vendedor y el PIN son distintos. No compartas el PIN.</p>
+ </section>
+ <section class="card" id="edit-screen" hidden>
+  <div class="topline"><div><p class="eyebrow" id="seller-identity"></p><h1 id="quote-code">Cotización</h1></div>
+   <button type="button" class="quiet" id="logout-button">Salir</button></div>
+  <p class="notice">Comprueba existencias de tu sede. Lo solicitado no significa que esté reservado.</p>
+  <div class="meta"><span id="quote-branch"></span><span id="quote-version"></span></div>
+  <div id="product-list"></div>
+  <form id="save-form">
+   <label>WhatsApp del cliente (0412... o 58412...)
+    <input id="customer-phone" required type="tel" inputmode="tel" pattern="[0-9 +()\-]{8,26}" placeholder="0412 123 4567"></label>
+   <small>Como el enlace original no guarda teléfonos, copia aquí el número del cliente una sola vez desde WhatsApp.</small>
+   <label>Observación para el cliente <textarea id="seller-note" rows="3" maxlength="400" placeholder="Ej.: Tenemos 2 unidades; las otras estarán disponibles luego."></textarea></label>
+   <div class="total"><span>Total confirmado USD</span><strong id="total-usd">Por confirmar</strong></div>
+   <div class="total"><span>Equivalente Bs a tasa verificada</span><strong id="total-ves">Pendiente de tasa</strong></div>
+   <button type="submit" id="save-button">Guardar revisión y preparar WhatsApp</button>
+  </form>
+  <section id="send-panel" hidden class="send-panel">
+   <h2>Revisión guardada</h2><p>Se preparó el enlace para el mismo cliente. Abre WhatsApp y presiona Enviar.</p>
+   <a id="send-whatsapp" class="button" target="_blank" rel="noopener noreferrer">Enviar al cliente por WhatsApp</a>
+   <a id="public-preview" target="_blank" rel="noopener noreferrer">Ver cotización revisada</a>
+   <button type="button" class="quiet" id="copy-review">Copiar enlace revisado</button>
+   <label>Estado de seguimiento
+    <select id="quote-status"><option value="revisada">Revisada, esperando respuesta</option>
+    <option value="aceptada">Cliente aceptó</option><option value="pago_pendiente">Pago pendiente</option>
+    <option value="pago_por_verificar">Comprobante recibido · por verificar</option>
+    <option value="cancelada">Cancelada</option></select>
+   </label>
+   <button type="button" id="update-status">Registrar estado</button>
+   <small>Los estados «Pagada» y «Entregada» requieren verificación del administrador.</small>
+  </section>
+ </section>
+ <p id="feedback" role="status" aria-live="polite"></p>
+ <p class="footer">POLADENT Casa Dental · Valencia y Maracay · Las cotizaciones no son facturas fiscales.</p>
+</main>
+<script src="config.js"></script><script type="module" src="cotizaciones-vendedor.js"></script>
+</body></html>

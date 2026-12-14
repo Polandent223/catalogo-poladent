@@ -191,3 +191,18 @@ exports.customerSaveQuote=onCall({
    return {code:saved.data().code,already_saved:false};
  }catch(e){throw toSafeError(e)}
 });
+
+// Módulo aislado: vendedores, sedes y revisiones sin modificar el portal de clientes.
+const sellerQuotes=require('./seller-quotes.cjs')({admin,store,requireAdmin});
+Object.assign(exports,{
+ quoteSellerSetup:sellerQuotes.sellerSetup,
+ quoteAdminSellers:sellerQuotes.adminSellers,
+ quoteSellerLogin:sellerQuotes.sellerLogin,
+ quoteSellerOpen:sellerQuotes.sellerOpen,
+ quoteSellerSave:sellerQuotes.sellerSave,
+ quotePublicView:sellerQuotes.publicView,
+ quoteSellerStatus:sellerQuotes.sellerStatus,
+ quoteAdminStatus:sellerQuotes.adminStatus,
+ quoteAdminReassign:sellerQuotes.adminReassign,
+ quoteAdminOverview:sellerQuotes.adminOverview
+});
