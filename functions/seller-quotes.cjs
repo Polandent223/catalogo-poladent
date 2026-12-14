@@ -52,7 +52,7 @@ module.exports=({admin,store,requireAdmin})=>{
   if(!data||!data.expires_at||data.expires_at.toMillis()<now())
     throw err('unauthenticated','Tu sesión venció. Ingresa nuevamente.');
   const seller=await sellerRef(data.seller_id).get();
-  if(!seller.exists||seller.data()?.active!==true)throw err('permission-denied','Vendedor inactivo.');
+  if(!seller.exists||seller.data()?.active!==true||data.version!==seller.data()?.session_version)throw err('permission-denied','Acceso vencido o vendedor desactivado. Inicia sesión nuevamente.');
   return {id:data.seller_id,branch:seller.data().branch,token};
  }
  async function getQuoteOwned(code,seller){
@@ -86,12 +86,16 @@ module.exports=({admin,store,requireAdmin})=>{
    const branch=String(req.data?.branch||'');
    const pin=String(req.data?.pin||'');
    const active=req.data?.active!==false;
+   const name=safeText(req.data?.name,70);
+   if(!name||name.length<2)throw err('invalid-argument','Indica el nombre del vendedor.');
    if(!codeRE.test(code)||!branches.includes(branch))throw err('invalid-argument','Código o sede inválidos.');
    if(pin && (pin.length<10||pin.length>64||!/^[\x21-\x7e]+$/.test(pin)))
     throw err('invalid-argument','El PIN debe tener entre 10 y 64 caracteres sin espacios.');
    const existing=await sellerRef(code).get();
    if(!pin&&!existing.exists)throw err('invalid-argument','Debes definir un PIN seguro para el nuevo vendedor.');
-   const patch={branch,active,updated_at:stamp()};
+   const patch={branch,active,name,updated_at:stamp(),
+    session_version:pin||existing.data()?.active!==active||existing.data()?.branch!==branch
+     ?crypto.randomBytes(16).toString('hex'):(existing.data()?.session_version||crypto.randomBytes(16).toString('hex'))};
    if(pin){
     const salt=crypto.randomBytes(16).toString('hex');
     patch.salt=salt;
@@ -99,7 +103,16 @@ module.exports=({admin,store,requireAdmin})=>{
     patch.failed=0;patch.lock_until=0;
    }
    await sellerRef(code).set(patch,{merge:true});
-   return {code,branch,active};
+   return {code,branch,name,active};
+  }catch(e){throw outError(e)}
+ });
+ const adminSellers=onCall({...opts,maxInstances:4},async req=>{
+  try{
+   await requireAdmin(req);
+   const docs=await store.collection('quoteSellers').limit(100).get();
+   return {sellers:docs.docs.map(d=>({code:d.id,name:d.data().name||d.id,
+    branch:d.data().branch,active:d.data().active===true,
+    updated_at:d.data().updated_at||''})).sort((a,b)=>a.code.localeCompare(b.code))};
   }catch(e){throw outError(e)}
  });
  const sellerLogin=onCall(opts,async req=>{
@@ -124,8 +137,8 @@ module.exports=({admin,store,requireAdmin})=>{
    await sref.update({failed:0,lock_until:0});
    const token=secret(),expires=now()+8*60*60*1000;
    await sessionRef(token).create({seller_id:code,created_at:admin.firestore.Timestamp.now(),
-    expires_at:admin.firestore.Timestamp.fromMillis(expires)});
-   return {token,code,branch:data.branch,expires_at:new Date(expires).toISOString()};
+    expires_at:admin.firestore.Timestamp.fromMillis(expires),version:data.session_version});
+   return {token,code,name:data.name||code,branch:data.branch,expires_at:new Date(expires).toISOString()};
   }catch(e){throw outError(e)}
  });
  const sellerOpen=onCall(opts,async req=>{
@@ -247,5 +260,5 @@ module.exports=({admin,store,requireAdmin})=>{
    }})};
   }catch(e){throw outError(e)}
  });
- return {sellerSetup,sellerLogin,sellerOpen,sellerSave,publicView,sellerStatus,adminStatus,adminOverview};
+ return {sellerSetup,adminSellers,sellerLogin,sellerOpen,sellerSave,publicView,sellerStatus,adminStatus,adminOverview};
 };
