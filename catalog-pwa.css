@@ -41,3 +41,16 @@
 .catalog-ios-copy:focus-visible{outline:3px solid #b3e4ef;outline-offset:2px}
 .catalog-ios-fineprint{font-size:11px!important;color:#6c7e87!important;line-height:1.55!important;margin:13px 0 3px!important}
 @media(max-width:420px){.catalog-ios-steps li{grid-template-columns:26px 35px minmax(0,1fr);gap:8px;padding:10px}.catalog-ios-number{width:26px;height:26px}.catalog-ios-step-icon{width:34px;height:34px}.catalog-ios-step-icon svg{width:21px;height:21px}.catalog-ios-steps strong{font-size:13px}}
+
+/* Invitación a compartir el catálogo completo: sin botón flotante ni tapar productos. */
+.cart-toolbar .catalog-share-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;
+ flex:none;min-height:46px;padding:10px 15px;border:1px solid #9bbfd0;
+ border-radius:11px;background:#fff;color:#165672;font:inherit;font-size:12px;font-weight:800;
+ cursor:pointer;transition:background .15s ease,border-color .15s ease}
+.cart-toolbar .catalog-share-button:hover{background:#e2f4f9;border-color:#67a8c2}
+.cart-toolbar .catalog-share-button:focus-visible{outline:3px solid #75c9ed;outline-offset:2px}
+.cart-toolbar .catalog-share-button:disabled{opacity:.65;cursor:wait}
+.catalog-share-feedback{width:min(1104px,calc(100% - 28px));margin:-8px auto 12px;
+ color:#145f56;font-size:12px;line-height:1.45}
+.catalog-share-feedback:empty{display:none}
+@media(max-width:700px){.cart-toolbar .catalog-share-button{width:100%;min-height:44px}}
