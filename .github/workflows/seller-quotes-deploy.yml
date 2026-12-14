@@ -45,6 +45,19 @@ jobs:
           project_id: catalogo-poladent
           create_credentials_file: true
           export_environment_variables: true
+      - name: Preparar gcloud para comprobar credenciales federadas
+        uses: google-github-actions/setup-gcloud@v3
+        with:
+          version: '>= 520.0.0'
+      - name: Comprobar acceso real a Google Cloud sin exponer tokens
+        run: |
+          set -euo pipefail
+          echo "Solicitando token temporal a Google Cloud…"
+          gcloud auth print-access-token >/dev/null
+          echo "Token temporal obtenido."
+          echo "Comprobando acceso al proyecto catalogo-poladent…"
+          gcloud projects describe catalogo-poladent --format="value(projectId)" >/dev/null
+          echo "Identidad autorizada para consultar el proyecto."
       - name: Instalar dependencias privadas
         run: npm install --prefix functions --omit=dev --no-audit --no-fund
       - name: Desplegar únicamente el módulo de cotizaciones
