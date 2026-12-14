@@ -1,0 +1,144 @@
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
+import {getAuth,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import {getFirestore,doc,getDoc,setDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import {parseSummaryFragment} from './quote-cart.js';
+import {codePattern,privateCode,validLines,normalizeVenezuelanPhone,safeString,newQuoteReference,reviewedURL,whatsappURL} from './spark-quote-core.js';
+const app=initializeApp(window.CATALOGO_FIREBASE,'spark-seller-login'),auth=getAuth(app),db=getFirestore(app);
+const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
+const initialLines=parseSummaryFragment(location.hash);
+let quoteCode=new URLSearchParams(location.hash.slice(1)).get('ref')||'';
+if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode))quoteCode=newQuoteReference();
+let sellerProfile=null,alias=null,quote=null,products=new Map(),pricingEnabled=false;
+function showQuote(){
+ el('login-card').hidden=true;el('editor').hidden=false;
+ el('ref').textContent=quote.code;el('identity').textContent=sellerProfile.name+' · '+sellerProfile.branch+' · '+sellerProfile.code;
+ el('phone').value=quote.phone||'';el('note').value=quote.note||'';
+ el('items').replaceChildren();
+ for(const item of quote.items){
+  const product=products.get(item.id);
+  const card=document.createElement('section');card.className='product';
+  const heading=document.createElement('h2');heading.textContent=product?.name||'Producto no encontrado';card.append(heading);
+  const details=document.createElement('small');
+  details.textContent=(product?.brand||'')+' · Solicitadas: '+item.requested+' · '+(product?.status==='sold_out'?'Agotado':product?'Verificar existencias':'No disponible');
+  card.append(details);
+  const controls=document.createElement('div');controls.className='controls';
+  const label=document.createElement('strong');label.textContent='Confirmadas';
+  const buttons=document.createElement('div');buttons.className='quantity';
+  const minus=document.createElement('button');minus.type='button';minus.textContent='−';minus.setAttribute('aria-label','Quitar una unidad');
+  const value=document.createElement('strong');value.textContent=String(item.confirmed);
+  const plus=document.createElement('button');plus.type='button';plus.textContent='+';plus.setAttribute('aria-label','Agregar una unidad');
+  const change=delta=>{
+   if(product?.status!=='available' && delta>0){notice('Este producto no aparece como disponible. Comprueba inventario.');return}
+   item.confirmed=Math.max(0,Math.min(item.requested,item.confirmed+delta));
+   value.textContent=String(item.confirmed);updateTotal();el('sharing').hidden=true;
+  };
+  minus.onclick=()=>change(-1);plus.onclick=()=>change(1);
+  buttons.append(minus,value,plus);controls.append(label,buttons);card.append(controls);el('items').append(card);
+ }
+ updateTotal();el('sharing').hidden=true;
+}
+function updateTotal(){
+ let total=0,ok=pricingEnabled;
+ for(const p of quote.items){
+  const item=products.get(p.id),price=item?.price_usd;
+  if(p.confirmed>0){
+   if(price===null||price===undefined||price===''||!Number.isFinite(Number(price))||Number(price)<=0)ok=false;
+   else total+=Math.round(Number(price)*100)*p.confirmed;
+  }
+ }
+ el('total').textContent=ok?(total/100).toLocaleString('es-VE',{style:'currency',currency:'USD'}):'Por confirmar';
+}
+async function fetchProducts(items){
+ products=new Map();
+ const contacts=await getDoc(doc(db,'catalogPublic','_catalog_contacts')).catch(()=>null);
+ const setting=contacts?.data()||{};
+ pricingEnabled=setting.pricing?.enabled===true || setting.show_prices===true || setting.prices_enabled===true;
+ for(const item of items){
+  const snap=await getDoc(doc(db,'catalogPublic',item.id));
+  if(snap.exists()&&['available','sold_out'].includes(snap.data().status))products.set(item.id,snap.data());
+ }
+}
+async function validateSeller(){
+ const user=auth.currentUser;
+ if(!user||!alias)throw Error('Tu sesión no está autorizada.');
+ const a=await getDoc(doc(db,'sparkQuoteCodes',alias.code));
+ const profile=await getDoc(doc(db,'sparkQuoteSellers',user.uid));
+ if(!profile.exists()||!a.exists()||a.data().uid!==user.uid||profile.data().active!==true)
+  throw Error('Cuenta no autorizada o desactivada por el administrador.');
+ sellerProfile=profile.data();return user.uid;
+}
+async function openQuote(){
+ const uid=await validateSeller();
+ if(!initialLines.length)throw Error('El enlace no contiene productos. Abre el resumen desde WhatsApp.');
+ const target=doc(db,'sparkQuotes',quoteCode);
+ let snapshot=await getDoc(target);
+ if(!snapshot.exists()){
+  const lines=validLines(initialLines);
+  const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
+   status:'en_revision',revision:0,items:lines,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()};
+  try{await setDoc(target,record)}catch(e){
+   // En una carrera la primera asignación sigue siendo la válida.
+   snapshot=await getDoc(target);
+   if(!snapshot.exists())throw e;
+  }
+  snapshot=await getDoc(target);
+ }
+ if(snapshot.data()?.seller_uid!==uid)throw Error('Esta cotización está asignada a otro vendedor. Pide al administrador que la reasigne.');
+ quote={...snapshot.data(),items:validLines(snapshot.data().items)};
+ await fetchProducts(quote.items);showQuote();
+}
+el('login-form').onsubmit=async event=>{
+ event.preventDefault();
+ const button=el('login');button.disabled=true;notice('');
+ try{
+  const code=privateCode(el('code').value),pin=el('pin').value;
+  if(!codePattern.test(code))throw Error('Introduce un código VEN-001 válido.');
+  const a=await getDoc(doc(db,'sparkQuoteCodes',code));
+  if(!a.exists()||a.data().active!==true)throw Error('Vendedor no encontrado o inactivo.');
+  alias={...a.data(),code};
+  await signInWithEmailAndPassword(auth,alias.login_email,pin);el('pin').value='';
+  await openQuote();
+ }catch(e){notice('No se pudo entrar: '+e.message)}finally{button.disabled=false}
+};
+el('logout').onclick=async()=>{
+ await signOut(auth);quote=null;alias=null;sellerProfile=null;
+ el('editor').hidden=true;el('login-card').hidden=false;
+};
+async function transact(patch){
+ const target=doc(db,'sparkQuotes',quote.code);
+ const uid=await validateSeller();
+ const updated=await runTransaction(db,async transaction=>{
+  const fresh=await transaction.get(target),old=fresh.data();
+  if(!old||old.seller_uid!==uid)throw Error('Otro vendedor tiene asignada esta cotización.');
+  if(['pagada','entregada','cancelada'].includes(old.status))throw Error('La venta ya está cerrada.');
+  if(old.revision!==quote.revision)throw Error('La cotización cambió. Recarga el enlace antes de seguir.');
+  const result={...patch,revision:old.revision+1,updated_at:serverTimestamp()};
+  transaction.update(target,result);
+  return {...old,...result};
+ });
+ quote={...updated,items:validLines(updated.items)};
+ return quote;
+}
+el('save-form').onsubmit=async event=>{
+ event.preventDefault();const button=el('save');button.disabled=true;
+ try{
+  const phone=normalizeVenezuelanPhone(el('phone').value),note=safeString(el('note').value,400);
+  if(!phone)throw Error('Escribe un número de WhatsApp válido.');
+  await transact({items:validLines(quote.items),phone,note,status:'revisada'});
+  showQuote();
+  const link=reviewedURL(quote.code,quote.items,quote.note),send=whatsappURL(phone,link,quote.code);
+  el('preview').href=link;el('whatsapp').href=send;el('sharing').hidden=false;
+  el('status').value='revisada';notice('Revisión guardada. Abre WhatsApp y envía el enlace al cliente.');
+ }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false}
+};
+el('save-status').onclick=async()=>{
+ try{
+  const status=el('status').value;
+  if(!['revisada','aceptada','pago_pendiente','pago_por_verificar','cancelada'].includes(status))throw Error('Estado no permitido.');
+  await transact({status});notice('Estado registrado: '+status+'.');
+ }catch(e){notice('No se pudo actualizar el estado: '+e.message)}
+};
+if(!initialLines.length){
+ notice('Abre un enlace de carrito recibido por WhatsApp para iniciar una cotización.');
+ el('login').disabled=true;
+}
