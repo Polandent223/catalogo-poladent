@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
-import {doc,getDoc,setDoc,updateDoc,serverTimestamp} from 'firebase/firestore';
+import {doc,collection,getDoc,getDocs,query,where,setDoc,updateDoc,serverTimestamp} from 'firebase/firestore';
 const env=await initializeTestEnvironment({
  projectId:'demo-poladent-spark',
  firestore:{host:'127.0.0.1',port:8091,rules:fs.readFileSync('firestore.rules','utf8')}
@@ -20,6 +20,8 @@ try{
  const b=env.authenticatedContext('seller2').firestore();
  const admin=env.authenticatedContext('chief').firestore();
  await assertSucceeds(getDoc(doc(pub,'sparkQuoteCodes','VEN-001')));
+ await assertFails(getDocs(collection(pub,'sparkQuoteCodes')));
+ await assertSucceeds(getDocs(collection(admin,'sparkQuoteCodes')));
  await assertFails(getDoc(doc(pub,'sparkQuoteSellers','seller1')));
  await assertFails(getDoc(doc(pub,'catalogAdmins','chief')));
  await assertFails(setDoc(doc(pub,'sparkQuoteCodes','VEN-003'),{uid:'attacker'}));
@@ -33,6 +35,8 @@ try{
   revision:0,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()
  }));
  await assertFails(getDoc(doc(b,'sparkQuotes',id)));
+ await assertFails(getDocs(collection(pub,'sparkQuotes')));
+ await assertSucceeds(getDocs(query(collection(a,'sparkQuotes'),where('seller_uid','==','seller1'),where('seller_code','==','VEN-001'))));
  await assertFails(getDoc(doc(pub,'sparkQuotes',id)));
  await assertSucceeds(getDoc(doc(admin,'sparkQuotes',id)));
  await assertSucceeds(updateDoc(ref,{
