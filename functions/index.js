@@ -196,6 +196,7 @@ exports.customerSaveQuote=onCall({
 const sellerQuotes=require('./seller-quotes.cjs')({admin,store,requireAdmin});
 Object.assign(exports,{
  quoteSellerSetup:sellerQuotes.sellerSetup,
+ quoteAdminSellers:sellerQuotes.adminSellers,
  quoteSellerLogin:sellerQuotes.sellerLogin,
  quoteSellerOpen:sellerQuotes.sellerOpen,
  quoteSellerSave:sellerQuotes.sellerSave,
