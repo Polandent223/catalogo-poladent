@@ -5,6 +5,17 @@ import {privateCode,codePattern,safeString,sellerLoginEmail} from './spark-quote
 const app=initializeApp(window.CATALOGO_FIREBASE),auth=getAuth(app),db=getFirestore(app);
 const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
 let people=[];
+el('generate-pin').onclick=()=>{
+ const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+ const bytes=new Uint8Array(18);crypto.getRandomValues(bytes);
+ el('seller-pin').value=[...bytes].map(x=>chars[x%chars.length]).join('');
+ notice('PIN seguro generado. Cópialo y entrégalo al vendedor por un medio privado antes de guardar.');
+};
+el('copy-pin').onclick=async()=>{
+ if(!el('seller-pin').value){notice('Primero escribe o genera un PIN.');return;}
+ try{await navigator.clipboard.writeText(el('seller-pin').value);notice('PIN copiado. Compártelo únicamente con el vendedor correspondiente.');}
+ catch{notice('Selecciona el campo del PIN para copiarlo manualmente.');}
+};
 function textNode(tag,value){const e=document.createElement(tag);e.textContent=value;return e;}
 async function adminOnly(user){
  if(!user)throw Error('Inicia sesión de administrador.');
@@ -57,7 +68,8 @@ el('seller-form').onsubmit=async event=>{
     branch=el('seller-branch').value,pin=el('seller-pin').value,active=el('seller-active').checked;
   if(!codePattern.test(code)||name.length<2||!['Valencia','Maracay'].includes(branch))
    throw Error('Revisa nombre, código VEN-001 y sede.');
-  if(pin&&(pin.length<10||pin.length>64))throw Error('El PIN debe tener entre 10 y 64 caracteres.');
+  if(pin&&(pin.length<10||pin.length>64||!/[A-Za-z]/.test(pin)||!/\d/.test(pin)))
+   throw Error('El PIN debe tener de 10 a 64 caracteres e incluir letras y números.');
   const alias=doc(db,'sparkQuoteCodes',code),old=await getDoc(alias),previous=old.data();
   if(!old.exists()&&!pin)throw Error('El vendedor nuevo necesita un PIN.');
   let uid=previous?.uid,loginEmail=previous?.login_email;
