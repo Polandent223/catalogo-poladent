@@ -17,6 +17,10 @@ assert.ok(read('cotizaciones-admin.html').includes('id="setup-name"'),'Nombre de
 assert.ok(read('cotizaciones-admin.js').includes('Cambiar PIN'),'Cambio de PIN disponible desde la lista');
 assert.ok(core.includes('timingSafeEqual'),'Comparación criptográfica');
 assert.ok(core.includes('quoteSellerSessions/'),'Sesiones de servidor');
+assert.ok(core.includes('status_history'),'Registrar auditoría de estados');
+assert.ok(core.includes("status==='entregada'&&old.status!=='pagada'"),'No entregar sin pago confirmado');
+assert.ok(core.includes('FieldValue.arrayUnion'),'Auditoría sin borrar estados previos');
+
 assert.ok(core.includes("seller_code!==seller.id"),'Impedir editar pedidos de otros vendedores');
 assert.ok(core.includes('tx.get(quoteRef(code))'),'Revisión optimista de escritura');
 assert.ok(core.includes('share_hash:digest(token)'),'El enlace revisado se guarda como hash');
