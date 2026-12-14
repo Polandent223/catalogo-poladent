@@ -167,6 +167,7 @@ module.exports=({admin,store,requireAdmin})=>{
   try{
    const seller=await checkSession(req.data?.token),code=String(req.data?.code||'');
    const snap=await getQuoteOwned(code,seller),previous=snap.data();
+   if(['pagada','entregada','cancelada'].includes(previous.status))throw err('failed-precondition','Esta operación está cerrada; solicita autorización al administrador.');
    const expected=Number(req.data?.revision);
    if(!Number.isInteger(expected)||expected!==previous.revision)throw err('aborted','La cotización cambió. Actualiza antes de editar.');
    const changes=req.data?.items;
@@ -218,6 +219,7 @@ module.exports=({admin,store,requireAdmin})=>{
     throw err('invalid-argument','Estado no válido.');
    const snap=await quoteRef(code).get(),old=snap.data();
    if(old.revision<1)throw err('failed-precondition','Revisa la cotización antes de cambiar el estado.');
+   if(['pagada','entregada','cancelada'].includes(old.status))throw err('failed-precondition','La venta ya está cerrada.');
    if(status==='pagada'||status==='entregada')throw err('permission-denied',
      'El pago y la entrega requieren confirmación del administrador.');
    await quoteRef(code).update({status,updated_at:stamp()});
