@@ -203,5 +203,6 @@ Object.assign(exports,{
  quotePublicView:sellerQuotes.publicView,
  quoteSellerStatus:sellerQuotes.sellerStatus,
  quoteAdminStatus:sellerQuotes.adminStatus,
+ quoteAdminReassign:sellerQuotes.adminReassign,
  quoteAdminOverview:sellerQuotes.adminOverview
 });
