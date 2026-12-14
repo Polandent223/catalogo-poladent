@@ -42,5 +42,64 @@ service cloud.firestore {
         && request.resource.data.status in ['available', 'sold_out'];
       allow delete: if isAdmin();
     }
+
+    // Piloto Spark: las credenciales PIN son contraseñas gestionadas por Firebase Auth.
+    // Ninguna contraseña o hash de PIN se almacena en Firestore ni se expone al cliente.
+    function sparkSeller() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.active == true
+        && exists(/databases/$(database)/documents/sparkQuoteCodes/$(get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code))
+        && get(/databases/$(database)/documents/sparkQuoteCodes/$(get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code)).data.uid == request.auth.uid;
+    }
+    function sparkOwnsQuote() {
+      return sparkSeller()
+        && resource.data.seller_uid == request.auth.uid
+        && resource.data.seller_code == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code;
+    }
+    // Solo se consulta un código específico para iniciar sesión. No se permite enumerar.
+    match /sparkQuoteCodes/{code} {
+      allow get: if code.matches('VEN-[A-Z0-9]{3,12}');
+      allow list: if false;
+      allow create, update, delete: if isAdmin();
+    }
+    match /sparkQuoteSellers/{uid} {
+      allow get: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /sparkQuotes/{ref} {
+      allow get: if isAdmin() || sparkOwnsQuote();
+      // Consultas de la bandeja del vendedor deben filtrar seller_uid == auth.uid.
+      allow list: if isAdmin() || sparkOwnsQuote();
+      allow create: if sparkSeller()
+        && ref.matches('POL-[0-9]{8}-[A-F0-9]{8}')
+        && request.resource.data.keys().hasOnly(['code','seller_uid','seller_code','branch','items','status','revision','phone','note','created_at','updated_at'])
+        && request.resource.data.keys().hasAll(['code','seller_uid','seller_code','branch','items','status','revision','phone','note','created_at','updated_at'])
+        && request.resource.data.code == ref
+        && request.resource.data.seller_uid == request.auth.uid
+        && request.resource.data.seller_code == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code
+        && request.resource.data.branch == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.branch
+        && request.resource.data.status == 'en_revision'
+        && request.resource.data.revision == 0
+        && request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 20
+        && request.resource.data.phone == ''
+        && request.resource.data.note == ''
+        && request.resource.data.created_at == request.time
+        && request.resource.data.updated_at == request.time;
+      allow update: if isAdmin() || (
+        sparkOwnsQuote()
+        && !(resource.data.status in ['pagada','entregada','cancelada'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items','status','revision','phone','note','updated_at'])
+        && request.resource.data.items is list
+        && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 20
+        && request.resource.data.status in ['revisada','aceptada','pago_pendiente','pago_por_verificar','cancelada']
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 16
+        && request.resource.data.note is string && request.resource.data.note.size() <= 400
+        && request.resource.data.updated_at == request.time
+      );
+      allow delete: if false;
+    }
   }
 }
