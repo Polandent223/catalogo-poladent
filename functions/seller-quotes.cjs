@@ -11,6 +11,12 @@ const codeRE=/^VEN-[A-Z0-9]{3,12}$/;
 const refRE=/^POL-[0-9]{8}-[A-F0-9]{8}$/;
 const itemRE=/^[A-Za-z0-9_-]{1,140}$/;
 const phoneRE=/^[1-9][0-9]{7,14}$/;
+function normalizePhone(input){
+ let value=String(input||'').replace(/[\s()+-]/g,'');
+ if(/^0(412|414|416|424|426)\d{7}$/.test(value))value='58'+value.slice(1);
+ if(/^(412|414|416|424|426)\d{7}$/.test(value))value='58'+value;
+ return phoneRE.test(value)?value:'';
+}
 const branches=['Valencia','Maracay'];
 const now=()=>Date.now();
 const err=(code,msg)=>new HttpsError(code,msg);
@@ -192,8 +198,8 @@ module.exports=({admin,store,requireAdmin})=>{
       throw err('invalid-argument','Cantidad confirmada inválida.');
     return {...p,confirmed,subtotal_usd:p.unit_usd===null?null:money(p.unit_usd*confirmed)};
    });
-   const phone=String(req.data?.phone||'').replace(/[\s()+-]/g,'');
-   if(!phoneRE.test(phone))throw err('invalid-argument','Escribe el teléfono del cliente con código de país.');
+   const phone=normalizePhone(req.data?.phone);
+   if(!phone)throw err('invalid-argument','Escribe el teléfono del cliente con código de país.');
    const note=safeText(req.data?.note,400);
    const {rate,date}=await currentRate();
    const {total_usd,total_ves}=totals(items,rate);
