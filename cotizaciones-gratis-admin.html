@@ -1,0 +1,23 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>POLADENT · Ventas sin Blaze</title><link rel="stylesheet" href="cotizaciones-vendedor.css"></head>
+<body><header><a href="admin.html">POLADENT <small>CASA DENTAL</small></a><span>Ventas · Firebase Spark</span></header>
+<main>
+<section class="card" id="login-panel"><h1>Administrador de vendedores</h1><p>Accede con la misma cuenta autorizada del catálogo.</p><form id="login-form"><label>Correo administrador<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button>Iniciar sesión</button></form></section>
+<section class="card" id="panel" hidden>
+<div class="topline"><div><p class="eyebrow">Modo sin Cloud Functions</p><h1>Vendedores y cotizaciones</h1></div><button class="quiet" type="button" id="logout">Salir</button></div>
+<p class="notice">Los PIN se protegen con Firebase Authentication. Solo las cuentas autorizadas pueden consultar pedidos. Las cuentas técnicas no tienen recuperación por correo: cambia el PIN desde aquí.</p>
+<h2>Crear o editar vendedor</h2>
+<form id="seller-form">
+<label>Nombre del vendedor<input id="seller-name" required maxlength="70" placeholder="Nombre para uso interno"></label>
+<label>Código<input id="seller-code" required maxlength="16" placeholder="VEN-001"></label>
+<label>Sede<select id="seller-branch"><option>Valencia</option><option>Maracay</option></select></label>
+<label>PIN nuevo / contraseña de acceso (10 a 64 caracteres)<input id="seller-pin" type="password" minlength="10" maxlength="64" autocomplete="new-password" placeholder="No repetir PIN entre vendedores"></label>
+<label style="display:flex;align-items:center"><input id="seller-active" type="checkbox" checked style="width:auto"> Vendedor activo</label>
+<button type="submit" id="save-seller">Guardar vendedor</button>
+</form>
+<p class="help">Para cambiar un PIN, edita al vendedor y escribe uno nuevo. El PIN anterior dejará de autorizar el acceso inmediatamente después de guardar. Un vendedor nuevo necesita PIN.</p>
+<h2>Vendedores registrados</h2><button type="button" class="quiet" id="refresh-sellers">Actualizar vendedores</button><div id="sellers"></div>
+<hr><h2>Cotizaciones</h2><button type="button" class="quiet" id="refresh-quotes">Actualizar cotizaciones</button><div id="quotes"></div>
+<p class="help">Las ventas marcadas como pagadas deben verificarse fuera del sistema antes de registrar su estado. Esta herramienta no es un comprobante fiscal.</p>
+</section><p id="feedback" role="status" aria-live="polite"></p>
+<p class="footer">POLADENT Casa Dental · Operación con cuotas gratuitas de Firebase Spark. Los límites de uso pueden aplicar.</p>
+</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-admin.js"></script></body></html>
