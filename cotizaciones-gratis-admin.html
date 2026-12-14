@@ -10,7 +10,7 @@
 <label>Nombre del vendedor<input id="seller-name" required maxlength="70" placeholder="Nombre para uso interno"></label>
 <label>Código<input id="seller-code" required maxlength="16" placeholder="VEN-001"></label>
 <label>Sede<select id="seller-branch"><option>Valencia</option><option>Maracay</option></select></label>
-<label>PIN nuevo / contraseña de acceso (10 a 64 caracteres)<input id="seller-pin" type="password" minlength="10" maxlength="64" autocomplete="new-password" placeholder="No repetir PIN entre vendedores"></label>
+<label>PIN nuevo / contraseña de acceso (10 a 64 caracteres)<input id="seller-pin" type="password" minlength="10" maxlength="64" autocomplete="new-password" placeholder="Combina letras y números"></label><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="quiet" id="generate-pin">Generar PIN seguro</button><button type="button" class="quiet" id="copy-pin">Copiar PIN para entregar en privado</button></div>
 <label style="display:flex;align-items:center"><input id="seller-active" type="checkbox" checked style="width:auto"> Vendedor activo</label>
 <button type="submit" id="save-seller">Guardar vendedor</button>
 </form>
