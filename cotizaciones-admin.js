@@ -5,7 +5,8 @@ const app=initializeApp(window.CATALOGO_FIREBASE),auth=getAuth(app),fx=getFuncti
 const call=async(name,data)=>(await httpsCallable(fx,name)(data)).data;
 const el=id=>document.getElementById(id);
 const feedback=text=>el('feedback').textContent=text;
-onAuthStateChanged(auth,user=>{el('admin-login').hidden=!!user;el('admin-panel').hidden=!user;if(user){refresh().catch(e=>feedback(e.message));refreshSellers().catch(e=>feedback(e.message));}});
+let sellerDirectory=[];
+onAuthStateChanged(auth,user=>{el('admin-login').hidden=!!user;el('admin-panel').hidden=!user;if(user){refreshSellers().then(refresh).catch(e=>feedback(e.message));}});
 el('admin-login-form').onsubmit=async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,el('admin-email').value,el('admin-password').value);el('admin-password').value='';feedback('Sesión iniciada.');}catch(ex){feedback('No se pudo iniciar sesión. '+ex.message)}};
 el('admin-logout').onclick=()=>signOut(auth);
 el('seller-form').onsubmit=async e=>{e.preventDefault();try{
@@ -25,12 +26,34 @@ async function refresh(){
     catch(ex){feedback(ex.message)}
    };td.append(btn);tr.append(td);
   }
+  if(!['pagada','entregada','cancelada'].includes(q.status)){
+   const td=document.createElement('td'),select=document.createElement('select');
+   select.setAttribute('aria-label','Vendedor de destino para '+q.code);
+   const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Transferir a…';select.append(placeholder);
+   for(const seller of sellerDirectory.filter(s=>s.active&&s.code!==q.seller_code)){
+    const option=document.createElement('option');option.value=seller.code;
+    option.textContent=seller.name+' · '+seller.branch;select.append(option);
+   }
+   const button=document.createElement('button');button.type='button';button.className='quiet';button.textContent='Reasignar';
+   button.onclick=async()=>{
+    if(!select.value){feedback('Selecciona el vendedor que recibirá la cotización.');return;}
+    if(!confirm('¿Transferir '+q.code+' a '+select.selectedOptions[0].textContent+'? Se conservará el historial.'))return;
+    button.disabled=true;
+    try{
+     const result=await call('quoteAdminReassign',{code:q.code,seller_code:select.value});
+     feedback('Cotización '+result.code+' asignada a '+result.seller_code+' · '+result.branch+'.');
+     await refresh();
+    }catch(ex){feedback(ex.message||'No se pudo reasignar.');}finally{button.disabled=false;}
+   };
+   td.append(select,button);tr.append(td);
+  }
   el('overview-body').append(tr);
  }
 }
 el('refresh-quotes').onclick=()=>refresh().catch(e=>feedback(e.message));
 async function refreshSellers(){
  const response=await call('quoteAdminSellers',{});
+ sellerDirectory=response.sellers;
  const list=el('seller-list');list.replaceChildren();
  if(!response.sellers.length){
   const empty=document.createElement('p');empty.textContent='Todavía no hay vendedores registrados.';list.append(empty);return;
