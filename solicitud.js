@@ -105,3 +105,6 @@ $('#summary-copy').addEventListener('click',async()=>{
  catch{status.textContent='Copia el enlace desde la barra de direcciones.'}
 });
 displaySummary();
+
+// La revisión está protegida con código y PIN de vendedor, no es editable públicamente.
+$('#summary-seller').href=new URL('cotizaciones-vendedor.html'+location.hash,location.href).href;
