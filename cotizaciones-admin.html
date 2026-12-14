@@ -4,13 +4,17 @@
 <section class="card" id="admin-login"><h1>Acceso del administrador</h1><form id="admin-login-form"><label>Correo<input id="admin-email" type="email" required autocomplete="username"></label><label>Contraseña<input id="admin-password" type="password" required autocomplete="current-password"></label><button>Iniciar sesión</button></form></section>
 <section class="card" id="admin-panel" hidden><h1>Vendedores y cotizaciones</h1><p>Configura los códigos personales y fija la sede. No escribas los PIN en el WhatsApp compartido.</p>
 <form id="seller-form">
+<label>Nombre del vendedor<input id="setup-name" maxlength="70" placeholder="Ej.: María González" required></label>
 <label>Código del vendedor<input id="setup-code" maxlength="16" placeholder="VEN-001" required></label>
 <label>Sede<select id="setup-branch"><option>Valencia</option><option>Maracay</option></select></label>
 <label>PIN privado nuevo (mínimo 10 caracteres)<input id="setup-pin" type="password" autocomplete="new-password" placeholder="Solo para crear o cambiar el PIN"></label>
 <label><input id="setup-active" type="checkbox" checked style="width:auto"> Vendedor activo</label>
-<button>Guardar vendedor</button>
+<button>Guardar vendedor y PIN</button>
 </form>
 <p class="help">Para editar la sede o desactivar a un vendedor existente, deja el campo PIN vacío. Al cambiar el PIN, informa al vendedor por un medio privado.</p>
+<hr><h2>Vendedores registrados</h2><p class="help">Toca «Editar» para cambiar sede, nombre, PIN o desactivar el acceso. Nunca se muestra el PIN anterior.</p>
+<button type="button" class="quiet" id="refresh-sellers">Actualizar vendedores</button>
+<div id="seller-list" style="display:grid;gap:10px;margin:12px 0"></div>
 <hr><button type="button" id="refresh-quotes">Actualizar cotizaciones</button><div class="scroll" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse" id="overview"><thead><tr><th>Referencia</th><th>Sede</th><th>Vendedor</th><th>Estado</th><th>USD</th></tr></thead><tbody id="overview-body"></tbody></table></div>
 <p class="help">Para verificar pagos selecciona «Pagada» en una cotización y utiliza el botón correspondiente. Esta acción queda reservada al administrador.</p>
 <button type="button" class="quiet" id="admin-logout">Cerrar sesión</button>
