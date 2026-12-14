@@ -12,6 +12,9 @@ for(const feature of ["quoteSellerLogin","quoteSellerOpen","quoteSellerSave","qu
 assert.ok(core.includes('crypto.pbkdf2Sync'),'PIN nunca en texto plano');
 assert.ok(core.includes('session_version'),'Cambiar PIN revoca sesiones activas');
 assert.ok(core.includes('adminSellers'),'Listado administrativo restringido');
+assert.ok(core.includes('adminReassign'),'Transferencia autorizada desde administrador');
+assert.ok(core.includes('assignment_history'),'Historial de transferencias entre vendedores y sedes');
+assert.ok(read('cotizaciones-admin.js').includes('quoteAdminReassign'),'Opción de reasignación en panel comercial');
 assert.ok(read('cotizaciones-admin.js').includes('quoteAdminSellers'),'Listado de vendedores en administrador');
 assert.ok(read('cotizaciones-admin.html').includes('id="setup-name"'),'Nombre del vendedor editable');
 assert.ok(read('cotizaciones-admin.js').includes('Cambiar PIN'),'Cambio de PIN disponible desde la lista');
