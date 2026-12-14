@@ -1,0 +1,65 @@
+name: Publicar solo reglas Spark de vendedores (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Escribe REGLAS-SPARK-POLADENT para publicar solo reglas, sin Functions ni Blaze'
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  deploy-rules:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'REGLAS-SPARK-POLADENT' }}
+    runs-on: ubuntu-latest
+    environment: firebase-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_FIREBASE_DEPLOYER_SA }}
+          project_id: catalogo-poladent
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          version: '>= 520.0.0'
+      - name: Verificar acceso al proyecto sin mostrar credenciales
+        run: |
+          gcloud auth print-access-token >/dev/null
+          gcloud projects describe catalogo-poladent --format='value(projectId)'
+      - name: Respaldar reglas activas antes de sobrescribirlas
+        run: |
+          set -euo pipefail
+          TOKEN="$(gcloud auth print-access-token)"
+          curl --fail --show-error --silent -H "Authorization: Bearer $TOKEN" \
+            "https://firebaserules.googleapis.com/v1/projects/catalogo-poladent/releases/cloud.firestore" \
+            -o previous-firestore-release.json
+          RULESET="$(node -p "JSON.parse(require('fs').readFileSync('previous-firestore-release.json','utf8')).rulesetName")"
+          case "$RULESET" in
+            projects/catalogo-poladent/rulesets/*) ;;
+            *) echo "::error::Identificador de reglas inesperado; cancelando"; exit 1 ;;
+          esac
+          curl --fail --show-error --silent -H "Authorization: Bearer $TOKEN" \
+            "https://firebaserules.googleapis.com/v1/$RULESET" \
+            -o previous-firestore-ruleset.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-reglas-firestore-antes-spark
+          path: |
+            previous-firestore-release.json
+            previous-firestore-ruleset.json
+          retention-days: 30
+      - name: Comparar reglas activas con versión previa conocida
+        run: node scripts/check-spark-rules-baseline.mjs
+      - name: Publicar únicamente reglas, nunca funciones ni Hosting
+        run: npx --yes firebase-tools@15.22.3 deploy --project catalogo-poladent --non-interactive --only firestore:rules --config firebase.spark-deploy.json
+      - name: Resultado
+        run: echo "Las reglas se ampliaron para Spark; inventario y Hosting no se modificaron. Verificar login y 2 vendedores antes de usar con clientes."
