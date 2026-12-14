@@ -95,3 +95,5 @@ assert.ok(read('catalog-realtime.js').includes('onSnapshot('));
 assert.ok(!read('catalog-realtime.js').includes('catalogProducts'));
 assert.ok(read('welcome.js').includes('public-catalog.js?v=20261211-pwa1'));
 console.log('POLADENT PWA: instalación Android/iPhone, sin caché de inventario y cambios en vivo comprobados.');
+
+await import('./catalog-share-tests.mjs');
