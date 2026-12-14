@@ -74,6 +74,8 @@ async function openQuote(){
  let snapshot=await getDoc(target);
  if(!snapshot.exists()){
   const lines=validLines(initialLines);
+  await fetchProducts(lines);
+  for(const line of lines){if(products.get(line.id)?.status!=='available')line.confirmed=0;}
   const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
    status:'en_revision',revision:0,items:lines,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()};
   try{await setDoc(target,record)}catch(e){
