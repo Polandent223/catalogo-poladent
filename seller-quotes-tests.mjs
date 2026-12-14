@@ -10,6 +10,11 @@ for(const feature of ['sellerSetup','sellerLogin','sellerOpen','sellerSave','pub
 for(const feature of ["quoteSellerLogin","quoteSellerOpen","quoteSellerSave","quoteSellerStatus"])
  assert.ok(js.includes(feature),'Falta integración '+feature);
 assert.ok(core.includes('crypto.pbkdf2Sync'),'PIN nunca en texto plano');
+assert.ok(core.includes('session_version'),'Cambiar PIN revoca sesiones activas');
+assert.ok(core.includes('adminSellers'),'Listado administrativo restringido');
+assert.ok(read('cotizaciones-admin.js').includes('quoteAdminSellers'),'Listado de vendedores en administrador');
+assert.ok(read('cotizaciones-admin.html').includes('id="setup-name"'),'Nombre del vendedor editable');
+assert.ok(read('cotizaciones-admin.js').includes('Cambiar PIN'),'Cambio de PIN disponible desde la lista');
 assert.ok(core.includes('timingSafeEqual'),'Comparación criptográfica');
 assert.ok(core.includes('quoteSellerSessions/'),'Sesiones de servidor');
 assert.ok(core.includes("seller_code!==seller.id"),'Impedir editar pedidos de otros vendedores');
