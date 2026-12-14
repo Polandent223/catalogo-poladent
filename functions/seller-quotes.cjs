@@ -149,11 +149,12 @@ module.exports=({admin,store,requireAdmin})=>{
     const raw=Number(data.price_usd);
     const unit=data.price_usd!==null&&data.price_usd!==undefined&&data.price_usd!==''&&Number.isFinite(raw)&&raw>0?money(raw):null;
     return {id:x.id,name:safeText(data.name,120),brand:safeText(data.brand,80),
-      requested:x.quantity,confirmed:0,unit_usd:unit,subtotal_usd:0,subtotal_ves:null};
+      requested:x.quantity,confirmed:data.status==='available'?x.quantity:0,unit_usd:unit,subtotal_usd:unit===null?null:money(unit*(data.status==='available'?x.quantity:0)),subtotal_ves:null};
    });
    const date=stamp();
+   const initial=totals(items,null);
    const q={code,seller_code:seller.id,branch:seller.branch,phone:'',status:'en_revision',
-    revision:0,items,rate:null,rate_date:'',total_usd:0,total_ves:null,
+    revision:0,items,rate:null,rate_date:'',total_usd:initial.total_usd,total_ves:null,
     note:'',created_at:date,updated_at:date,history:[],share_hash:null};
    try{await ref.create(q)}catch(e){
     if(e.code===6||String(e.message).includes('ALREADY_EXISTS'))throw err('aborted','El pedido fue abierto simultáneamente. Vuelve a abrir el enlace.');
