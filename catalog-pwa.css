@@ -19,3 +19,25 @@
 .catalog-pwa-identity img{display:block;width:72px;height:72px;object-fit:contain;flex-shrink:0;background:#fff;border-radius:16px;border:1px solid #e0e7ee}
 .catalog-pwa-identity strong{display:block;color:#164d69;font-size:14px;font-weight:900}
 .catalog-pwa-identity small{display:block;color:#496f80;font-size:12px;line-height:1.45;margin-top:5px}
+
+/* Guía iPhone con pasos visuales legibles dentro del catálogo, sin modificar productos. */
+.catalog-ios-install-guide[hidden],.catalog-ios-safari-tip[hidden]{display:none!important}
+.catalog-ios-install-guide{max-width:680px;padding:0 0 3px;margin-top:12px}
+.catalog-ios-head{display:grid;gap:6px;margin-bottom:13px;color:#225268}
+.catalog-ios-head strong{font-size:17px;line-height:1.3;color:#103e60}
+.catalog-ios-head>span:last-child{font-size:12px;line-height:1.5}
+.catalog-ios-tag{justify-self:start;background:#e6f1fb;color:#145586;font-weight:850;font-size:11px;letter-spacing:.03em;border-radius:18px;padding:5px 9px}
+.catalog-ios-steps{display:grid;gap:10px;list-style:none;counter-reset:none;margin:0;padding:0}
+.catalog-ios-steps li{display:grid;grid-template-columns:30px 46px minmax(0,1fr);align-items:start;gap:10px;background:#f3f9fb;border:1px solid #d7e7ef;border-radius:12px;padding:12px}
+.catalog-ios-number{display:grid;place-items:center;background:#12597c;color:#fff;width:28px;height:28px;border-radius:50%;font-weight:900;font-size:13px}
+.catalog-ios-step-icon{display:grid;place-items:center;width:42px;height:42px;background:#fff;border:1px solid #bdd8e5;border-radius:11px;color:#1673a0}
+.catalog-ios-step-icon svg{width:25px;height:25px}
+.catalog-ios-steps strong{display:block;color:#173f58;font-size:14px;line-height:1.38}
+.catalog-ios-steps p{margin:6px 0 0;color:#567080;font-size:12px;line-height:1.5}
+.catalog-ios-safari-tip{background:#fff7e8;border:1px solid #e6cd96;border-radius:11px;padding:12px 14px;margin-bottom:12px}
+.catalog-ios-safari-tip strong{font-size:13px;color:#79571d}
+.catalog-ios-safari-tip p{font-size:12px;line-height:1.55;margin:6px 0 9px;color:#785e31}
+.catalog-ios-copy{font:inherit;font-size:12px;font-weight:800;border:0;border-radius:9px;padding:10px 12px;min-height:42px;background:#145e7a;color:#fff;cursor:pointer}
+.catalog-ios-copy:focus-visible{outline:3px solid #b3e4ef;outline-offset:2px}
+.catalog-ios-fineprint{font-size:11px!important;color:#6c7e87!important;line-height:1.55!important;margin:13px 0 3px!important}
+@media(max-width:420px){.catalog-ios-steps li{grid-template-columns:26px 35px minmax(0,1fr);gap:8px;padding:10px}.catalog-ios-number{width:26px;height:26px}.catalog-ios-step-icon{width:34px;height:34px}.catalog-ios-step-icon svg{width:21px;height:21px}.catalog-ios-steps strong{font-size:13px}}
