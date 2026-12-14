@@ -3,7 +3,6 @@
 // Firestore client rules NEVER expose seller records, sessions or quotes.
 const crypto=require('node:crypto');
 const {onCall,HttpsError}=require('firebase-functions/v2/https');
-const {calculateQuote}=require('./customer-core.cjs');
 const H=crypto.createHash;
 const safeText=(v,max=180)=>String(v||'').replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,max);
 const digest=s=>H('sha256').update(s).digest('hex');
@@ -18,8 +17,6 @@ const err=(code,msg)=>new HttpsError(code,msg);
 const outError=e=>{if(e instanceof HttpsError)return e;console.error('Seller quotes:',e);return err('internal','No se pudo completar la operación.')};
 const secret=()=>crypto.randomBytes(32).toString('base64url');
 const stamp=()=>new Date().toISOString();
-const time=()=>new Date();
-const waitMs=15*60*1000;
 function validLines(raw){
  if(!Array.isArray(raw)||raw.length<1||raw.length>20)throw err('invalid-argument','Pedido inválido.');
  const used=new Set();
@@ -38,7 +35,7 @@ function publicPayload(quote){
  return {code:quote.code,revision:quote.revision,branch:quote.branch,
   seller_code:quote.seller_code,status:quote.status,created_at:quote.created_at,
   updated_at:quote.updated_at,items:quote.items.map(p=>({
-   name:p.name,brand:p.brand,requested:p.requested,confirmed:p.confirmed,
+   id:p.id,name:p.name,brand:p.brand,requested:p.requested,confirmed:p.confirmed,
    unit_usd:p.unit_usd,subtotal_usd:p.subtotal_usd,subtotal_ves:p.subtotal_ves,
    availability:p.confirmed===0?'agotado':p.confirmed<p.requested?'parcial':'disponible'
   })),total_usd:quote.total_usd,total_ves:quote.total_ves,
