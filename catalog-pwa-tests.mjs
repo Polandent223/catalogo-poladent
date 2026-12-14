@@ -65,7 +65,10 @@ assert.ok(page.includes('id="premium-brand-logo"'),'No sustituir el logotipo com
 const installer=read('catalog-install.js');
 assert.ok(installer.includes('beforeinstallprompt'));
 assert.ok(installer.includes('appinstalled'));
-assert.ok(installer.includes('Añadir a pantalla de inicio'));
+assert.ok(page.includes('Añadir a pantalla de inicio'));
+assert.ok(page.includes('Activa «Abrir como app web»'));
+assert.ok(page.includes('Editar acciones'));
+assert.ok(installer.includes('iosGuide.hidden=!ios'));
 assert.ok(installer.includes('appinstalled'));
 assert.ok(installer.includes('WhatsApp'));
 assert.ok(installer.includes('safariOnIphone'));
