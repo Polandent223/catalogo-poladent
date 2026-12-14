@@ -60,7 +60,7 @@ service cloud.firestore {
     // Solo se consulta un código específico para iniciar sesión. No se permite enumerar.
     match /sparkQuoteCodes/{code} {
       allow get: if code.matches('VEN-[A-Z0-9]{3,12}');
-      allow list: if false;
+      allow list: if isAdmin();
       allow create, update, delete: if isAdmin();
     }
     match /sparkQuoteSellers/{uid} {
