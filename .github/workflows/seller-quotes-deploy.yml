@@ -1,4 +1,4 @@
-name: Desplegar cotizaciones y vendedores (manual)
+name: ARCHIVADO · Cotizaciones Functions requiere Blaze
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,9 @@ permissions:
   contents: read
 jobs:
   deploy:
-    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'DESPLEGAR-COTIZACIONES' }}
+    # Desactivado para respetar decisión de mantener Poladent en Firebase Spark.
+    # Reactivar solo tras aprobación explícita de Blaze.
+    if: ${{ false }}
     environment: firebase-production
     permissions:
       contents: read
