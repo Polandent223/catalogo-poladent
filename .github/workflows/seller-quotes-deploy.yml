@@ -34,7 +34,7 @@ jobs:
           DEPLOYER_ACCOUNT: ${{ secrets.GCP_FIREBASE_DEPLOYER_SA }}
         run: |
           if [ -z "$IDENTITY_PROVIDER" ] || [ -z "$DEPLOYER_ACCOUNT" ]; then
-            echo '::error::Falta la identidad federada del despliegue. No se modificó Firebase.'
+            echo '::error::Faltan GCP_WORKLOAD_IDENTITY_PROVIDER o GCP_FIREBASE_DEPLOYER_SA. Consulta FIREBASE_GITHUB_AUTORIZACION.md en la raíz del repositorio. No se modificó Firebase.'
             exit 1
           fi
       - name: Autenticar Google Cloud sin contraseña en GitHub
