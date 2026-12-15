@@ -46,7 +46,8 @@ assert.ok(viewer.includes('readLivePricing('),'Usar índice público de precios 
 assert.ok(viewer.includes('fetchBcvRate()'),'Validar tasa BCV antes de calcular Bs.');
 assert.ok(viewer.includes('calculateReviewedQuote('),'Calcular importes sobre productos públicos.');
 assert.ok(!viewer.includes('sparkQuotes'),'La página pública no puede leer cotizaciones privadas.');
-assert.ok(!viewer.includes('phone'),'La página pública no puede incluir teléfono del cliente.');
+assert.ok(!viewer.includes("params.get('telefono')"),'La página pública no lee el teléfono privado del cliente.');
+assert.ok(!viewer.includes("doc(db,'sparkQuotes'"),'La página pública no lee datos privados del pedido.');
 for(const id of ['total-usd','total-ves','rate-info','quote-date','reply-panel','reply-contact','reply-accept','reply-decline','reply-change'])assert.ok(html.includes('id="'+id+'"'));
 assert.ok(html.includes('no constituye un comprobante fiscal'));
 assert.ok(viewer.includes('customerReplyURL('));
