@@ -2,6 +2,10 @@ import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/12.19.
 import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {getFirestore,doc,getDoc,getDocs,collection,writeBatch,updateDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {privateCode,codePattern,safeString,sellerLoginEmail} from './spark-quote-core.js';
+import {splitPrivateNote} from './spark-quote-customer.js';
+import {calculateReviewedQuote} from './spark-quote-pricing.js';
+import {readLivePricing} from './catalog-live-pricing.js';
+import {formatUSD,formatVES} from './catalog-pricing.js';
 const app=initializeApp(window.CATALOGO_FIREBASE),auth=getAuth(app),db=getFirestore(app);
 const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
 let people=[];
@@ -95,6 +99,50 @@ el('seller-form').onsubmit=async event=>{
   notice('No se pudo guardar: '+e.message+(account?' La credencial técnica creada no tiene permisos hasta guardar el vendedor; puedes volver a intentar.':''));
  }finally{if(temporaryApp)await deleteApp(temporaryApp).catch(()=>{});button.disabled=false}
 };
+async function getQuoteDetails(q){
+ const items=Array.isArray(q.items)?q.items:[];
+ const ids=new Set(items.map(i=>String(i.id)));
+ const products=[];
+ for(const id of ids){
+  if(!/^[A-Za-z0-9_-]{1,140}$/.test(id))continue;
+  const snap=await getDoc(doc(db,'catalogPublic',id));
+  if(snap.exists())products.push({id,...snap.data()});
+ }
+ let live=null;
+ try{live=await readLivePricing(window.CATALOGO_FIREBASE);}catch{}
+ for(const p of products){
+  if(live?.enabled&&live.indexed){
+   p.price_usd=Object.prototype.hasOwnProperty.call(live.prices,p.id)?live.prices[p.id]:null;
+  }
+ }
+ const confirmed=items.map(i=>({id:String(i.id),quantity:Number(i.confirmed||0)}));
+ return calculateReviewedQuote(confirmed,products,live?.enabled===true,null);
+}
+function makeCommercialSheet(q,result){
+ const area=el('print-sheet');area.replaceChildren();
+ const add=(tag,txt,parent=area)=>{const n=document.createElement(tag);n.textContent=txt;parent.append(n);return n;};
+ const customer=splitPrivateNote(q.note);
+ add('h1','POLADENT CASA DENTAL');
+ add('h2','Comprobante comercial de cotización · No es factura fiscal');
+ add('p','Referencia: '+q.code);
+ add('p','Cliente: '+(customer.name||'Nombre no registrado'));
+ add('p','WhatsApp: '+(q.phone||'No registrado'));
+ add('p','Sede: '+q.branch+' · Vendedor: '+q.seller_code);
+ add('p','Estado: '+q.status+' · Generado: '+new Date().toLocaleString('es-VE',{timeZone:'America/Caracas'}));
+ const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse';
+ const headings=document.createElement('tr');
+ for(const col of ['Producto','Cantidad','Unitario USD','Subtotal USD'])add('th',col,headings);
+ table.append(headings);
+ for(const i of result.lines){
+  const row=document.createElement('tr');
+  for(const value of [i.name,String(i.quantity),i.unitUSD===null?'Por consultar':formatUSD(i.unitUSD),i.subtotalUSD===null?'Por consultar':formatUSD(i.subtotalUSD)])add('td',value,row);
+  table.append(row);
+ }
+ area.append(table);
+ add('h2','Total estimado: '+(result.complete?formatUSD(result.totalUSD):'Por confirmar'));
+ add('p','Importes referenciales del catálogo público al imprimir, sujetos a confirmación. No constituye factura fiscal ni prueba de pago.');
+ if(customer.note)add('p','Observaciones: '+customer.note);
+}
 async function listQuotes(){
  await adminOnly(auth.currentUser);
  const docs=await getDocs(collection(db,'sparkQuotes'));
@@ -103,9 +151,28 @@ async function listQuotes(){
  if(!quotes.length){area.append(textNode('p','Todavía no hay cotizaciones guardadas en modo gratuito.'));return;}
  for(const q of quotes){
   const card=document.createElement('div');card.className='product';
-  card.append(textNode('strong',q.code+' · '+q.branch));
+  const customer=splitPrivateNote(q.note);
+  card.append(textNode('strong',(customer.name||'Cliente sin nombre registrado')+' · '+q.code));
+  card.append(textNode('p','Sede: '+q.branch+' · Contacto: '+(q.phone||'Sin número registrado')));
   card.append(textNode('p','Vendedor: '+q.seller_code+' · Estado: '+q.status+' · Revisión: '+q.revision));
   card.append(textNode('small','Los importes definitivos se verifican por WhatsApp.'));
+  const detail=document.createElement('div');detail.hidden=true;detail.style.cssText='margin:12px 0;padding:8px;background:#f0f5fa;border-radius:8px';
+  const controls=document.createElement('div');controls.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+  const show=document.createElement('button');show.type='button';show.className='quiet';show.textContent='Ver productos';
+  const print=document.createElement('button');print.type='button';print.className='quiet';print.textContent='Imprimir comprobante';
+  let currentDetails=null;
+  async function loadDetails(){
+   currentDetails=await getQuoteDetails(q);
+   detail.replaceChildren();
+   for(const item of currentDetails.lines){
+    detail.append(textNode('p',item.name+' · '+item.quantity+' unidad(es) · '+(item.subtotalUSD===null?'Precio por consultar':formatUSD(item.subtotalUSD))));
+   }
+   detail.append(textNode('strong','Total estimado USD: '+(currentDetails.complete?formatUSD(currentDetails.totalUSD):'Por confirmar')));
+   detail.hidden=false;
+  }
+  show.onclick=async()=>{try{if(detail.hidden)await loadDetails();else detail.hidden=true;}catch(e){notice('No se pudieron cargar los artículos: '+e.message)}};
+  print.onclick=async()=>{try{await loadDetails();makeCommercialSheet(q,currentDetails);window.print();}catch(e){notice('No se pudo preparar la impresión: '+e.message)}};
+  controls.append(show,print);card.append(controls,detail);
   if(q.revision>0 && !['pagada','entregada','cancelada'].includes(q.status)){
    const paid=document.createElement('button');paid.textContent='Confirmar pago verificado';
    paid.onclick=async()=>{
