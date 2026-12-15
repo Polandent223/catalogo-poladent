@@ -67,6 +67,24 @@ try{
   reason:'No hay disponibilidad del producto solicitado',created_at:serverTimestamp()
  }));
  await assertSucceeds(getDocs(collection(admin,'sparkQuoteCancellationRequests')));
+ await assertSucceeds(getDoc(doc(a,'sparkQuotePaymentReports',id)));
+ await assertFails(getDoc(doc(b,'sparkQuotePaymentReports',id)));
+ await assertFails(getDocs(collection(a,'sparkQuotePaymentReports')));
+ await assertFails(setDoc(doc(b,'sparkQuotePaymentReports',id),{
+  reference:id,seller_uid:'seller2',seller_code:'VEN-002',payment_reference:'Transferencia 774422',created_at:serverTimestamp()
+ }));
+ await assertFails(setDoc(doc(a,'sparkQuotePaymentReports',id),{
+  reference:id,seller_uid:'seller1',seller_code:'VEN-001',payment_reference:'bad',created_at:serverTimestamp()
+ }));
+ await assertSucceeds(setDoc(doc(a,'sparkQuotePaymentReports',id),{
+  reference:id,seller_uid:'seller1',seller_code:'VEN-001',payment_reference:'Transferencia 774422',created_at:serverTimestamp()
+ }));
+ await assertSucceeds(getDocs(collection(admin,'sparkQuotePaymentReports')));
+ await assertFails(updateDoc(doc(a,'sparkQuotePaymentReports',id),{payment_reference:'Falsificación posterior'}));
+ await assertFails(setDoc(doc(a,'sparkQuotePaymentReports',id),{
+  reference:id,seller_uid:'seller1',seller_code:'VEN-001',payment_reference:'Transferencia 888888',created_at:serverTimestamp()
+ }));
+
  await assertFails(setDoc(doc(a,'sparkQuoteCancellationRequests',id),{
   reference:id,seller_uid:'seller1',seller_code:'VEN-001',
   reason:'Quiero sustituir el motivo anterior',created_at:serverTimestamp()
