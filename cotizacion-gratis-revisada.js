@@ -1,5 +1,5 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import {getFirestore,doc,getDoc} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import {getFirestore,doc,getDoc,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {readLivePricing,applyLivePricing} from './catalog-live-pricing.js';
 import {loadPublicSnapshot} from './catalog-public-snapshot.js';
 import {loadPublicCatalog} from './catalog-public-data.js';
@@ -12,6 +12,7 @@ const feedback=document.getElementById('feedback');
 const el=id=>document.getElementById(id);
 function put(message){feedback.textContent=message;}
 const reference=params.get('ref')||'';
+const responseToken=params.get('respuesta')||'';
 el('reference').textContent=/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)?'Referencia '+reference:'Resumen sin referencia';
 function parseConfirmedLines(input){
  if(!input||input.length>1650)throw Error('El enlace de revisión está incompleto.');
@@ -95,39 +96,95 @@ async function main(){
    ' · Fecha de vigencia '+rate.effective_date+
    ' · proveedor independiente; verificar en BCV antes del pago.'
   :'Tasa BCV sin verificar. No se presenta un importe estimado en bolívares.';
- // El cliente no necesita cuenta ni PIN para responder: la respuesta se envía
- // al WhatsApp oficial configurado, con su referencia. Nada cambia en Firestore.
- let contactList=quoteReplyContacts(catalog.contacts||[]);
- if(!contactList.length){
-  // El respaldo estático puede estar atrasado; consultar contactos públicos
-  // directamente antes de ocultar el botón de respuesta.
-  try{
-   const contactSnap=await getDoc(doc(db,'catalogPublic','_catalog_contacts'));
-   contactList=quoteReplyContacts(contactSnap.data()?.contacts||[]);
-  }catch{}
- }
- const panel=el('reply-panel'),selector=el('reply-contact');
- selector.replaceChildren();
- if(contactList.length && /^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)){
-  const branch=String(params.get('sede')||'').toLowerCase();
-  contactList.forEach((contact,index)=>{
+ // La respuesta registrada en Firestore (solo lectura por referencia) manda
+ // sobre los botones. Una vez respondida o cerrada, no se puede responder otra vez.
+ const replyRef=doc(db,'sparkQuoteResponses',reference);
+ const responseSnap=await getDoc(replyRef);
+ const statusPanel=el('reply-status');
+ const responsePanel=el('reply-panel');
+ const statusTitle=el('reply-status-title'),statusDesc=el('reply-status-description');
+ const showRegistered=(data)=>{
+  responsePanel.hidden=true;statusPanel.hidden=false;
+  const closure=data?.closure||'';
+  if(closure==='pagada'){
+   statusTitle.textContent='Cotización cerrada · Pago verificado';
+   statusDesc.textContent='POLADENT confirmó el pago. Ya no se puede responder ni modificar esta cotización desde este enlace.';
+  }else if(closure==='cancelada'){
+   statusTitle.textContent='Cotización cancelada y cerrada';
+   statusDesc.textContent='POLADENT cerró esta cotización. Si necesitas otra propuesta, comunícate directamente con la empresa.';
+  }else if(data?.choice==='accept'){
+   statusTitle.textContent='Tu aceptación está registrada';
+   statusDesc.textContent='Confirmaste que deseas continuar. POLADENT te indicará disponibilidad y pasos para pagar. Esta no es una confirmación de pago.';
+  }else if(data?.choice==='decline'){
+   statusTitle.textContent='Tu decisión fue registrada: no deseas continuar';
+   statusDesc.textContent='POLADENT recibió el registro de tu decisión. Si fue un error, solicita asistencia indicando la referencia.';
+  }else{
+   statusTitle.textContent='Solicitud de cambios registrada';
+   statusDesc.textContent='POLADENT revisará tu solicitud de modificaciones. No es necesario enviar la misma decisión otra vez.';
+  }
+ };
+ if(responseSnap.exists()){
+  showRegistered(responseSnap.data());
+ }else if(!/^[a-f0-9]{48}$/.test(responseToken)){
+  responsePanel.hidden=true;
+  el('reply-help').hidden=false;
+  el('reply-help').textContent='Esta cotización fue creada antes de habilitar las respuestas verificables. Solicita al vendedor que te envíe un enlace actualizado para aceptar o rechazar en línea.';
+ }else{
+  let contactList=quoteReplyContacts(catalog.contacts||[]);
+  if(!contactList.length){
+   try{
+    const contactSnap=await getDoc(doc(db,'catalogPublic','_catalog_contacts'));
+    contactList=quoteReplyContacts(contactSnap.data()?.contacts||[]);
+   }catch{}
+  }
+  const selector=el('reply-contact');selector.replaceChildren();
+  for(const contact of contactList){
    const option=document.createElement('option');option.value=contact.phone;
    option.textContent=contact.label;selector.append(option);
-  });
+  }
+  const branch=String(params.get('sede')||'').toLowerCase();
   const preferred=contactList.find(c=>branch&&c.label.toLowerCase().includes(branch));
   if(preferred)selector.value=preferred.phone;
-  const refresh=()=>{
-   el('reply-accept').href=customerReplyURL(selector.value,reference,'accept');
-   el('reply-decline').href=customerReplyURL(selector.value,reference,'decline');
-   el('reply-change').href=customerReplyURL(selector.value,reference,'change');
-  };
-  selector.onchange=refresh;refresh();
-  panel.hidden=false;
-  el('reply-contact-label').hidden=contactList.length===1;
- }else{
-  panel.hidden=true;
-  el('reply-help').hidden=false;
-  el('reply-help').textContent='Para responder, escribe directamente al WhatsApp oficial de POLADENT e indica la referencia de esta cotización.';
+  el('reply-contact-label').hidden=contactList.length<=1;
+  responsePanel.hidden=false;
+  let submitting=false;
+  for(const choice of ['accept','decline','change']){
+   const control=el('reply-'+choice);
+   control.onclick=async event=>{
+    event.preventDefault();
+    if(submitting)return;
+    const question=choice==='accept'
+     ?'¿Confirmas que deseas continuar con esta cotización?'
+     :choice==='decline'
+      ?'¿Confirmas que no deseas estos productos?'
+      :'¿Confirmas que deseas solicitar cambios a esta cotización?';
+    if(!window.confirm(question))return;
+    submitting=true;
+    for(const id of ['accept','decline','change'])el('reply-'+id).setAttribute('aria-disabled','true');
+    try{
+     await setDoc(replyRef,{
+      reference,choice,token:responseToken,closure:'',created_at:serverTimestamp()
+     });
+     showRegistered({choice,closure:''});
+     const notify=customerReplyURL(selector.value,reference,choice);
+     if(notify){
+      const link=document.createElement('a');
+      link.href=notify;link.target='_blank';link.rel='noopener noreferrer';
+      link.className='button';link.textContent='Avisar también a POLADENT por WhatsApp';
+      statusPanel.append(link);
+     }
+     put('Respuesta guardada. Cuando vuelvas a abrir este enlace no aparecerán las opciones.');
+    }catch(error){
+     let latest=null;
+     try{const updated=await getDoc(replyRef);if(updated.exists())latest=updated.data();}catch{}
+     if(latest){showRegistered(latest);put('La cotización ya tiene una respuesta registrada.');}
+     else put('No fue posible registrar tu decisión: '+error.message+'. Intenta nuevamente; no se ha confirmado ningún pedido.');
+    }finally{
+     submitting=false;
+     for(const id of ['accept','decline','change'])el('reply-'+id).removeAttribute('aria-disabled');
+    }
+   };
+  }
  }
  const note=(params.get('nota')||'').slice(0,200);
  el('note').textContent=note?'Observación del vendedor (informativa): '+note:'';
