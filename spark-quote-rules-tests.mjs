@@ -53,6 +53,29 @@ try{
   reference:id,choice:'accept',token:'a'.repeat(48),closure:'',created_at:serverTimestamp()
  }));
  await assertSucceeds(getDoc(doc(pub,'sparkQuoteResponses',id)));
+ await assertSucceeds(getDoc(doc(a,'sparkQuoteCancellationRequests',id)));
+ await assertFails(getDoc(doc(b,'sparkQuoteCancellationRequests',id)));
+ await assertFails(getDocs(collection(a,'sparkQuoteCancellationRequests')));
+ await assertFails(setDoc(doc(b,'sparkQuoteCancellationRequests',id),{
+  reference:id,seller_uid:'seller2',seller_code:'VEN-002',reason:'No hay existencias',created_at:serverTimestamp()
+ }));
+ await assertFails(setDoc(doc(a,'sparkQuoteCancellationRequests',id),{
+  reference:id,seller_uid:'seller1',seller_code:'VEN-001',reason:'Corto',created_at:serverTimestamp()
+ }));
+ await assertSucceeds(setDoc(doc(a,'sparkQuoteCancellationRequests',id),{
+  reference:id,seller_uid:'seller1',seller_code:'VEN-001',
+  reason:'No hay disponibilidad del producto solicitado',created_at:serverTimestamp()
+ }));
+ await assertSucceeds(getDocs(collection(admin,'sparkQuoteCancellationRequests')));
+ await assertFails(setDoc(doc(a,'sparkQuoteCancellationRequests',id),{
+  reference:id,seller_uid:'seller1',seller_code:'VEN-001',
+  reason:'Quiero sustituir el motivo anterior',created_at:serverTimestamp()
+ }));
+ await assertFails(updateDoc(doc(a,'sparkQuoteCancellationRequests',id),{
+  reason:'Intento del vendedor de modificar el historial'
+ }));
+ await assertFails(updateDoc(ref,{status:'cancelada',updated_at:serverTimestamp()}));
+
  await assertFails(setDoc(doc(pub,'sparkQuoteResponses',id),{
   reference:id,choice:'decline',token:'a'.repeat(48),closure:'',created_at:serverTimestamp()
  }));
