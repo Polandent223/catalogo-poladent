@@ -115,6 +115,34 @@ service cloud.firestore {
         && request.resource.data.created_at == request.time;
       allow update, delete: if false;
     }
+    // Un vendedor puede REPORTAR un pago, nunca confirmarlo ni cerrar ventas.
+    // Los reportes son inmutables y visibles solo para su vendedor y administrador.
+    match /sparkQuotePaymentReports/{ref} {
+      allow get: if isAdmin() || (
+        sparkSeller()
+        && exists(/databases/$(database)/documents/sparkQuotes/$(ref))
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.seller_uid == request.auth.uid
+      );
+      allow list: if isAdmin();
+      allow create: if sparkSeller()
+        && ref.matches('POL-[0-9]{8}-[A-F0-9]{8}')
+        && exists(/databases/$(database)/documents/sparkQuotes/$(ref))
+        && exists(/databases/$(database)/documents/sparkQuoteResponses/$(ref))
+        && get(/databases/$(database)/documents/sparkQuoteResponses/$(ref)).data.choice == 'accept'
+        && get(/databases/$(database)/documents/sparkQuoteResponses/$(ref)).data.closure == ''
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.seller_uid == request.auth.uid
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.status == 'revisada'
+        && request.resource.data.keys().hasOnly(['reference','seller_uid','seller_code','payment_reference','created_at'])
+        && request.resource.data.keys().hasAll(['reference','seller_uid','seller_code','payment_reference','created_at'])
+        && request.resource.data.reference == ref
+        && request.resource.data.seller_uid == request.auth.uid
+        && request.resource.data.seller_code == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code
+        && request.resource.data.payment_reference is string
+        && request.resource.data.payment_reference.size() >= 5
+        && request.resource.data.payment_reference.size() <= 120
+        && request.resource.data.created_at == request.time;
+      allow update, delete: if false;
+    }
     match /sparkQuotes/{ref} {
       allow get: if isAdmin() || sparkOwnsQuote();
       // Consultas de la bandeja del vendedor deben filtrar seller_uid == auth.uid.
