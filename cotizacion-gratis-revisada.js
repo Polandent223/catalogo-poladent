@@ -99,7 +99,8 @@ async function main(){
  // La respuesta registrada en Firestore (solo lectura por referencia) manda
  // sobre los botones. Una vez respondida o cerrada, no se puede responder otra vez.
  const replyRef=doc(db,'sparkQuoteResponses',reference);
- const responseSnap=await getDoc(replyRef);
+ let responseSnap=null;
+ try{responseSnap=await getDoc(replyRef);}catch(error){console.warn('Respuestas aún no habilitadas:',error.code||error.message)}
  const statusPanel=el('reply-status');
  const responsePanel=el('reply-panel');
  const statusTitle=el('reply-status-title'),statusDesc=el('reply-status-description');
@@ -123,8 +124,12 @@ async function main(){
    statusDesc.textContent='POLADENT revisará tu solicitud de modificaciones. No es necesario enviar la misma decisión otra vez.';
   }
  };
- if(responseSnap.exists()){
+ if(responseSnap?.exists()){
   showRegistered(responseSnap.data());
+ }else if(responseSnap===null){
+  responsePanel.hidden=true;
+  el('reply-help').hidden=false;
+  el('reply-help').textContent='Las respuestas verificables aún no están habilitadas en Firebase. Comunícate con POLADENT por WhatsApp indicando la referencia.';
  }else if(!/^[a-f0-9]{48}$/.test(responseToken)){
   responsePanel.hidden=true;
   el('reply-help').hidden=false;
