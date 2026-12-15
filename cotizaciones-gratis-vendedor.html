@@ -27,6 +27,22 @@
 <label>Estado de la cotización<input type="text" value="Revisada" readonly></label>
 <small>El administrador confirma los pagos y autoriza las cancelaciones. La respuesta del cliente se registra por separado.</small>
 </section>
+</section>
+<section class="card" id="decision-panel" hidden style="margin-top:16px">
+ <h2>Respuesta del cliente</h2>
+ <p id="decision-summary" aria-live="polite">Consultando respuesta…</p>
+ <p class="help" id="decision-date"></p>
+ <div id="continue-actions" hidden>
+  <a id="continue-whatsapp" class="button" target="_blank" rel="noopener noreferrer">Continuar atención por WhatsApp</a>
+  <p class="help">El vendedor no puede marcar como pagada la cotización. El administrador registra el pago después de verificarlo.</p>
+ </div>
+ <form id="cancel-request-form" hidden>
+  <h2>Solicitar cancelación</h2>
+  <p class="help">La cotización permanecerá revisada hasta que el administrador autorice la cancelación. Debes explicar el motivo.</p>
+  <label>Motivo obligatorio<textarea id="cancel-reason" required minlength="8" maxlength="180" rows="3" placeholder="Explica por qué solicitas cancelar la venta…"></textarea></label>
+  <button type="submit" id="send-cancel-request">Enviar solicitud al administrador</button>
+ </form>
+ <p id="cancel-request-status" class="help" hidden></p>
 </section><p id="feedback" role="status" aria-live="polite"></p>
 <p class="footer">POLADENT Casa Dental · Valencia y Maracay · Prueba Spark</p>
-</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-vendedor.js?v=20261215-flujo3"></script></body></html>
+</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-vendedor.js?v=20261215-respuesta-vendedor1"></script></body></html>
