@@ -89,27 +89,26 @@ async function validateSeller(){
 }
 async function openQuote(){
  const uid=await validateSeller();
- if(!initialLines.length)throw Error('El enlace no contiene productos. Abre el resumen desde WhatsApp.');
  const target=doc(db,'sparkQuotes',quoteCode);
- const lines=validLines(initialLines);
- await fetchProducts(lines);
- for(const line of lines){if(products.get(line.id)?.status!=='available')line.confirmed=0;}
- const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
-   status:'en_revision',revision:0,items:lines,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()};
- // Firestore no permite leer un documento inexistente con la regla de privacidad
- // 'solo vendedor asignado'. Intentamos crearlo primero. Si ya existe, la regla
- // impide sobrescribirlo y permitimos abrirlo solo si pertenece a este vendedor.
- try{
-  await setDoc(target,record);
- }catch(error){
-  // No tratar cualquier fallo como una cotización existente: comprobamos su lectura.
-  // Para otro vendedor, Firestore no concede lectura y el intento seguirá bloqueado.
-  let existing;
-  try{existing=await getDoc(target);}
-  catch{
-   throw Error('No se pudo crear o abrir la cotización. Verifica que el vendedor esté activo y que las reglas de seguridad estén publicadas.');
+ if(initialLines.length){
+  const lines=validLines(initialLines);
+  await fetchProducts(lines);
+  for(const line of lines){if(products.get(line.id)?.status!=='available')line.confirmed=0;}
+  const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
+    status:'en_revision',revision:0,items:lines,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()};
+  // Crear exclusivamente cuando el enlace trae un pedido real. Si ya existe,
+  // Firestore impide sobrescribir el documento protegido.
+  try{await setDoc(target,record);}
+  catch(error){
+   try{
+    const existing=await getDoc(target);
+    if(!existing.exists())throw Error('La cotización aún no existe.');
+   }catch{
+    throw Error('No se pudo crear o abrir esta cotización. Comprueba tu sesión de vendedor.');
+   }
   }
-  if(!existing.exists())throw Error('No se pudo crear la cotización. '+(error?.message||''));
+ }else if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode)){
+  throw Error('No existe una referencia de cotización válida.');
  }
  const snapshot=await getDoc(target);
  if(!snapshot.exists())throw Error('No se pudo encontrar la cotización después de abrirla.');
@@ -312,8 +311,8 @@ el('save-form').onsubmit=async event=>{
   notice('Revisión guardada. Abre WhatsApp y envía el enlace al cliente.');
  }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false}
 };
-if(!initialLines.length){
- notice('Abre un enlace de carrito recibido por WhatsApp para iniciar una cotización.');
+if(!initialLines.length&&!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(new URLSearchParams(location.hash.slice(1)).get('ref')||'')){
+ notice('Abre una cotización desde el catálogo o utiliza un enlace con referencia válida.');
  el('login').disabled=true;
 }
 
