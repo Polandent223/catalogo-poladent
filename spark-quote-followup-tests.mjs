@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {quoteFollowup} from './spark-quote-followup.js';
+const now=Date.UTC(2026,11,15,18);
+const minsAgo=n=>({seconds:Math.floor((now-n*60000)/1000)});
+const base={status:'revisada',updated_at:minsAgo(20)};
+assert.equal(quoteFollowup({...base,status:'en_revision'},null,now),'sin_atender');
+assert.equal(quoteFollowup(base,null,now),'en_gestion');
+assert.equal(quoteFollowup({...base,updated_at:minsAgo(1441)},null,now),'sin_seguimiento');
+assert.equal(quoteFollowup(base,{choice:'change'},now),'sin_seguimiento');
+assert.equal(quoteFollowup(base,{choice:'accept'},now),'en_gestion');
+assert.equal(quoteFollowup({...base,updated_at:minsAgo(1441)},{choice:'accept'},now),'sin_seguimiento');
+assert.equal(quoteFollowup(base,{choice:'decline'},now),'no_continuan');
+assert.equal(quoteFollowup({...base,status:'pagada'},{choice:'accept',closure:'pagada'},now),'cerradas');
+assert.equal(quoteFollowup({...base,status:'cancelada'},null,now),'cerradas');
+console.log('Bandejas de seguimiento sin efectos sobre pagos ni cancelaciones: OK.');
