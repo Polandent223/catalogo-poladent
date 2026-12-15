@@ -47,8 +47,21 @@ try{
  await assertSucceeds(getDoc(doc(admin,'sparkQuotes',id)));
  await assertSucceeds(updateDoc(ref,{
   items:[{id:'sample',requested:2,confirmed:1}],
-  phone:'584121234567',note:'Disponible una unidad',status:'revisada',revision:1,updated_at:serverTimestamp()
+  phone:'584121234567',note:'Disponible una unidad',status:'revisada',response_token:'a'.repeat(48),revision:1,updated_at:serverTimestamp()
  }));
+ await assertSucceeds(setDoc(doc(pub,'sparkQuoteResponses',id),{
+  reference:id,choice:'accept',token:'a'.repeat(48),closure:'',created_at:serverTimestamp()
+ }));
+ await assertSucceeds(getDoc(doc(pub,'sparkQuoteResponses',id)));
+ await assertFails(setDoc(doc(pub,'sparkQuoteResponses',id),{
+  reference:id,choice:'decline',token:'a'.repeat(48),closure:'',created_at:serverTimestamp()
+ }));
+ await assertFails(updateDoc(ref,{
+  note:'modificación posterior a aceptación',status:'revisada',response_token:'a'.repeat(48),
+  revision:2,updated_at:serverTimestamp()
+ }));
+ await assertFails(updateDoc(doc(pub,'sparkQuoteResponses',id),{closure:'pagada'}));
+ await assertSucceeds(updateDoc(doc(admin,'sparkQuoteResponses',id),{closure:'pagada'}));
  await assertFails(updateDoc(ref,{status:'pagada',revision:2,updated_at:serverTimestamp()}));
  await assertFails(updateDoc(ref,{seller_uid:'seller2',revision:2,updated_at:serverTimestamp()}));
  await assertFails(updateDoc(doc(b,'sparkQuotes',id),{status:'revisada'}));
