@@ -29,11 +29,17 @@ try{
  await assertSucceeds(getDoc(doc(a,'sparkQuoteSellers','seller1')));
  const id='POL-20261214-A1B2C3D4';
  const ref=doc(a,'sparkQuotes',id);
+ await assertFails(getDoc(ref)); // Un documento todavía inexistente no puede leerse por privacidad.
  await assertSucceeds(setDoc(ref,{
   code:id,seller_uid:'seller1',seller_code:'VEN-001',branch:'Valencia',
   items:[{id:'sample',requested:2,confirmed:2}],status:'en_revision',
   revision:0,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()
  }));
+ await assertFails(setDoc(ref,{
+  code:id,seller_uid:'seller1',seller_code:'VEN-001',branch:'Valencia',
+  items:[{id:'sample',requested:2,confirmed:2}],status:'en_revision',
+  revision:0,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()
+ })); // Crear de nuevo no debe sobrescribir la cotización inicial.
  await assertFails(getDoc(doc(b,'sparkQuotes',id)));
  await assertFails(getDocs(collection(pub,'sparkQuotes')));
  await assertSucceeds(getDocs(query(collection(a,'sparkQuotes'),where('seller_uid','==','seller1'),where('seller_code','==','VEN-001'))));
