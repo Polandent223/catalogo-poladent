@@ -69,6 +69,13 @@ assert.ok(contactText.includes('Teléfono de contacto: 0412 1234567'));
 assert.ok(contactText.includes('Referencia de consulta: POL-20261027-A1B2C3D4'));
 assert.ok(contactText.includes('cotizaciones-gratis-vendedor.html#'), 'El asesor recibe el enlace de revisión directamente.');
 assert.ok(contactText.includes('telefono=584121234567'), 'El teléfono se transporta únicamente en el enlace del asesor.');
+const brazilianURL=cartWhatsAppURL('584121234567',lines,priced,
+ {city:'Valencia',name:'Cliente Internacional',phone:'+55 43 99140 9127'},linkWithRef,finance);
+const brazilianText=new URL(brazilianURL).searchParams.get('text');
+assert.ok(brazilianText.includes('telefono=5543991409127'), 'Números internacionales +55 viajan automáticamente al asesor.');
+assert.ok(brazilianText.includes('cliente=Cliente'), 'El nombre del cliente acompaña al número en el enlace privado.');
+assert.ok(!linkWithRef.includes('5543991409127'), 'El número internacional no se publica en el resumen.');
+
 assert.ok(!linkWithRef.includes('telefono='), 'El enlace de resumen público permanece sin teléfono.');
 assert.ok(!linkWithRef.includes('Cliente Dental'),'No filtrar nombre en enlace público');
 assert.ok(!linkWithRef.includes('0412'),'No filtrar teléfono en enlace público');
