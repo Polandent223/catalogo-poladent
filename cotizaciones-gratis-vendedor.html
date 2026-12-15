@@ -24,8 +24,8 @@
 <h2>Revisión guardada</h2><p>Enviaremos el resumen revisado al mismo cliente por WhatsApp.</p>
 <a id="whatsapp" class="button" target="_blank" rel="noopener noreferrer">Enviar revisión por WhatsApp</a>
 <a id="preview" target="_blank" rel="noopener noreferrer">Ver resumen revisado</a>
-<label>Estado de la cotización<input type="text" value="Revisada" readonly></label>
-<small>El administrador confirma los pagos y autoriza las cancelaciones. La respuesta del cliente se registra por separado.</small>
+<label>Estado de la cotización<input id="quote-state" type="text" value="Revisada" readonly></label>
+<small>El vendedor registra pagos recibidos; las cancelaciones requieren autorización del administrador. La respuesta del cliente se conserva por separado.</small>
 </section>
 </section>
 <section class="card" id="decision-panel" hidden style="margin-top:16px">
@@ -36,14 +36,14 @@
   <a id="continue-whatsapp" class="button" target="_blank" rel="noopener noreferrer">Continuar atención por WhatsApp</a>
   <div id="payment-step" hidden style="margin-top:12px">
    <h2>Finalizar la venta</h2>
-   <p class="help">Solo reporta que el cliente pagó cuando tengas su confirmación o comprobante. El administrador verificará el dinero antes de cerrar la cotización.</p>
+   <p class="help">Introduce la referencia únicamente cuando hayas comprobado que POLADENT recibió el pago. Al confirmar, la factura se marcará pagada y se cerrará automáticamente.</p>
    <form id="payment-report-form">
     <label>Referencia o detalle del pago<input id="payment-reference" maxlength="120" minlength="5" required placeholder="Ej.: transferencia 1234 / efectivo recibido"></label>
-    <button type="submit" id="report-payment">Reportar pago para verificación</button>
+    <button type="submit" id="report-payment">Confirmar pago y cerrar factura</button>
    </form>
    <p id="payment-report-status" class="help" hidden></p>
   </div>
-  <p class="help">Una vez verificado el pago por Poladent, el administrador cerrará la factura automáticamente al confirmar.</p>
+  <p class="help">El administrador verá la factura pagada, quién confirmó el pago y su referencia. La cancelación sigue requiriendo autorización.</p>
  </div>
  <form id="cancel-request-form" hidden>
   <h2>Solicitar cancelación</h2>
@@ -54,4 +54,4 @@
  <p id="cancel-request-status" class="help" hidden></p>
 </section><p id="feedback" role="status" aria-live="polite"></p>
 <p class="footer">POLADENT Casa Dental · Valencia y Maracay · Prueba Spark</p>
-</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-vendedor.js?v=20261215-pagoreporte2"></script></body></html>
+</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-vendedor.js?v=20261215-cierreinmediato1"></script></body></html>
