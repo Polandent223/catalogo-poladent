@@ -130,6 +130,7 @@ export function cartWhatsAppURL(phone,lines,products,details,summaryLink,financi
     const vendor=new URL('cotizaciones-gratis-vendedor.html',singleLink);
     const fragment=new URLSearchParams(singleLink.hash.slice(1));
     fragment.set('telefono',normalizedPhone);
+    if(clientName.length>=2)fragment.set('cliente',clientName);
     vendor.hash=fragment.toString();
     sellerLink=vendor.href;
   }
