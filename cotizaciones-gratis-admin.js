@@ -105,8 +105,11 @@ async function getQuoteDetails(q){
  const products=[];
  for(const id of ids){
   if(!/^[A-Za-z0-9_-]{1,140}$/.test(id))continue;
-  const snap=await getDoc(doc(db,'catalogPublic',id));
-  if(snap.exists())products.push({id,...snap.data()});
+  try{
+   let snap=await getDoc(doc(db,'catalogPublic',id));
+   if(!snap.exists())snap=await getDoc(doc(db,'catalogProducts',id));
+   if(snap.exists())products.push({id,...snap.data()});
+  }catch(error){console.warn('Sin ficha para '+id,error.code||error.message)}
  }
  let live=null;
  try{live=await readLivePricing(window.CATALOGO_FIREBASE);}catch{}
@@ -147,8 +150,11 @@ async function listQuotes(){
  await adminOnly(auth.currentUser);
  const docs=await getDocs(collection(db,'sparkQuotes'));
  const quotes=docs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.updated_at?.seconds||0)-(a.updated_at?.seconds||0)).slice(0,100);
- const replyRecords=await getDocs(collection(db,'sparkQuoteResponses'));
- const replies=new Map(replyRecords.docs.map(d=>[d.id,d.data()]));
+ let replies=new Map();
+ try{
+  const replyRecords=await getDocs(collection(db,'sparkQuoteResponses'));
+  replies=new Map(replyRecords.docs.map(d=>[d.id,d.data()]));
+ }catch(error){console.warn('Registro de respuestas aún no activado:',error.code||error.message);}
  const area=el('quotes');area.replaceChildren();
  if(!quotes.length){area.append(textNode('p','Todavía no hay cotizaciones guardadas en modo gratuito.'));return;}
  for(const q of quotes){
@@ -172,6 +178,7 @@ async function listQuotes(){
   const print=document.createElement('button');print.type='button';print.className='quiet';print.textContent='Imprimir comprobante';
   let currentDetails=null;
   async function loadDetails(){
+   detail.hidden=false;detail.replaceChildren(textNode('p','Cargando los productos de esta cotización…'));
    currentDetails=await getQuoteDetails(q);
    detail.replaceChildren();
    for(const item of currentDetails.lines){
@@ -180,8 +187,8 @@ async function listQuotes(){
    detail.append(textNode('strong','Total estimado USD: '+(currentDetails.complete?formatUSD(currentDetails.totalUSD):'Por confirmar')));
    detail.hidden=false;
   }
-  show.onclick=async()=>{try{if(detail.hidden)await loadDetails();else detail.hidden=true;}catch(e){notice('No se pudieron cargar los artículos: '+e.message)}};
-  print.onclick=async()=>{try{await loadDetails();makeCommercialSheet(q,currentDetails);window.print();}catch(e){notice('No se pudo preparar la impresión: '+e.message)}};
+  show.onclick=async()=>{try{if(detail.hidden)await loadDetails();else detail.hidden=true;}catch(e){detail.replaceChildren(textNode('p','Error al cargar productos: '+e.message));detail.hidden=false;notice('No se pudieron cargar los artículos: '+e.message)}};
+  print.onclick=async()=>{try{await loadDetails();makeCommercialSheet(q,currentDetails);window.print();}catch(e){detail.replaceChildren(textNode('p','Error al imprimir: '+e.message));detail.hidden=false;notice('No se pudo preparar la impresión: '+e.message)}};
   controls.append(show,print);card.append(controls,detail);
   if(!['pagada','cancelada','entregada'].includes(q.status)){
    const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
