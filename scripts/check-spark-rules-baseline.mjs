@@ -31,7 +31,8 @@ if(live.spark!==old.spark&&live.spark!==next.spark){
  process.exit(2);
 }
 for(const match of ['match /sparkQuoteCodes/{code}','match /sparkQuoteSellers/{uid}',
- 'match /sparkQuotes/{ref}','match /sparkQuoteResponses/{ref}']){
+ 'match /sparkQuotes/{ref}','match /sparkQuoteResponses/{ref}',
+ 'match /sparkQuoteCancellationRequests/{ref}']){
  if(!next.spark.includes(match))throw Error('Falta una colección obligatoria de cotizaciones: '+match);
 }
 const merged=original.slice(0,live.start)+committed.slice(next.start,next.end).trimEnd()+original.slice(live.end);
