@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
-import {doc,collection,getDoc,getDocs,query,where,setDoc,updateDoc,serverTimestamp} from 'firebase/firestore';
+import {doc,collection,getDoc,getDocs,query,where,setDoc,updateDoc,writeBatch,serverTimestamp} from 'firebase/firestore';
 const env=await initializeTestEnvironment({
  projectId:'demo-poladent-spark',
  firestore:{host:'127.0.0.1',port:8091,rules:fs.readFileSync('firestore.rules','utf8')}
@@ -108,6 +108,41 @@ try{
  await assertFails(updateDoc(doc(b,'sparkQuotes',id),{status:'revisada'}));
  await assertSucceeds(updateDoc(doc(admin,'sparkQuotes',id),{status:'pagada',updated_at:serverTimestamp()}));
  await assertFails(updateDoc(ref,{status:'cancelada',revision:2,updated_at:serverTimestamp()}));
+ // Pago confirmado por el vendedor: tres documentos deben cerrarse de forma atómica.
+ const paidId='POL-20261215-BBCCDDEE';
+ const paidQuote=doc(a,'sparkQuotes',paidId);
+ const paidResponse=doc(pub,'sparkQuoteResponses',paidId);
+ const paidReport=doc(a,'sparkQuotePaymentReports',paidId);
+ await assertSucceeds(setDoc(paidQuote,{
+  code:paidId,seller_uid:'seller1',seller_code:'VEN-001',branch:'Valencia',
+  items:[{id:'sample',requested:2,confirmed:1}],status:'en_revision',
+  revision:0,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()
+ }));
+ await assertSucceeds(updateDoc(paidQuote,{
+  phone:'584121234567',note:'Cliente pagador',status:'revisada',
+  response_token:'b'.repeat(48),revision:1,updated_at:serverTimestamp()
+ }));
+ await assertSucceeds(setDoc(paidResponse,{
+  reference:paidId,choice:'accept',token:'b'.repeat(48),closure:'',created_at:serverTimestamp()
+ }));
+ await assertFails(updateDoc(paidQuote,{status:'pagada',updated_at:serverTimestamp()}));
+ await assertFails(updateDoc(paidResponse,{closure:'pagada'}));
+ const batch=writeBatch(a);
+ batch.set(paidReport,{
+  reference:paidId,seller_uid:'seller1',seller_code:'VEN-001',
+  payment_reference:'Transferencia 990011',created_at:serverTimestamp()
+ });
+ batch.update(doc(a,'sparkQuoteResponses',paidId),{closure:'pagada'});
+ batch.update(paidQuote,{status:'pagada',updated_at:serverTimestamp()});
+ await assertSucceeds(batch.commit());
+ assert.equal((await getDoc(paidQuote)).data().status,'pagada');
+ assert.equal((await getDoc(doc(a,'sparkQuoteResponses',paidId))).data().closure,'pagada');
+ await assertFails(updateDoc(paidQuote,{status:'revisada',updated_at:serverTimestamp()}));
+ await assertFails(updateDoc(paidQuote,{note:'Cambio posterior',updated_at:serverTimestamp()}));
+ await assertFails(setDoc(doc(a,'sparkQuotePaymentReports',paidId),{
+  reference:paidId,seller_uid:'seller1',seller_code:'VEN-001',
+  payment_reference:'Transferencia modificada',created_at:serverTimestamp()
+ }));
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
   await updateDoc(doc(db,'sparkQuoteCodes','VEN-001'),{uid:'replacement'});
