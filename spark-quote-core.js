@@ -46,9 +46,13 @@ export function reviewedURL(code,items,note,branch='',responseToken=''){
 export function whatsappURL(phone,link,code){
  const num=normalizeVenezuelanPhone(phone);
  if(!num)throw Error('Escribe el WhatsApp del cliente con código de país.');
- const message=['Hola, te comparto la revisión de tu solicitud de POLADENT Casa Dental.',
-  'Referencia: '+code,'Productos confirmados: '+link,
-  'La disponibilidad y el precio final se verifican por WhatsApp. Este enlace no es factura fiscal.'].join('\n');
+ const message=['Hola. Te escribe POLADENT Casa Dental sobre tu cotización.',
+  'Referencia: '+code,
+  'Ya revisamos la disponibilidad y las cantidades.',
+  '¿Deseas continuar con estos productos?',
+  'Abre este enlace para ver el precio y responder SÍ o NO:',
+  link,
+  'Tu respuesta quedará registrada. Este resumen no es factura fiscal.'].join('\\n');
  return 'https://wa.me/'+num+'?text='+encodeURIComponent(message);
 }
 
