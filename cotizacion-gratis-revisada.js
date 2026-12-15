@@ -82,8 +82,11 @@ async function main(){
   const section=document.createElement('section');section.className='product';
   addText(section,'h2',line.name);
   if(line.brand)addText(section,'small',line.brand+(line.status==='sold_out'?' · Agotado en catálogo':''));
-  addText(section,'p',line.quantity?'Cantidad confirmada: '+line.quantity:'Sin disponibilidad confirmada');
-  if(line.quantity>0){
+  const available=line.quantity>0;
+  const availability=addText(section,'p',available?'Disponible: '+line.quantity+' unidad(es) confirmada(s)':'NO DISPONIBLE EN ESTA TIENDA · Cantidad confirmada: 0');
+  if(!available){availability.style.cssText='font-weight:800;color:#a42932;background:#fff3f1;padding:10px;border-radius:8px';}
+  // Mantener siempre visible cada producto solicitado, incluso con cantidad cero.
+  if(available){
    const grid=document.createElement('div');grid.className='total';
    addText(grid,'span','Precio unitario USD');
    addText(grid,'strong',line.unitUSD===null?'Por consultar':formatUSD(line.unitUSD));
@@ -92,6 +95,9 @@ async function main(){
    addText(sub,'span','Subtotal USD');
    addText(sub,'strong',line.subtotalUSD===null?'Por consultar':formatUSD(line.subtotalUSD));
    section.append(sub);
+  }
+  if(!available){
+   addText(section,'small','No se cobra este artículo. El total corresponde únicamente a los productos disponibles.');
   }
   container.append(section);
  }
