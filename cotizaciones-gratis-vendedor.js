@@ -1,6 +1,6 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
-import {getFirestore,doc,getDoc,setDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import {getFirestore,doc,getDoc,setDoc,runTransaction,serverTimestamp,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {parseSummaryFragment} from './quote-cart.js';
 import {normalizeCustomerName,splitPrivateNote,combinePrivateNote} from './spark-quote-customer.js';
 import {codePattern,privateCode,validLines,normalizeVenezuelanPhone,safeString,newQuoteReference,reviewedURL,whatsappURL,newResponseToken} from './spark-quote-core.js';
@@ -20,6 +20,8 @@ const initialLines=parseSummaryFragment(location.hash);
 let quoteCode=new URLSearchParams(location.hash.slice(1)).get('ref')||'';
 if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode))quoteCode=newQuoteReference();
 let sellerProfile=null,alias=null,quote=null,products=new Map(),pricingEnabled=false;
+let stopCustomerReply=null,stopCancellation=null,clientChoice=null,clientClosure='',cancellationRequest=null;
+const choiceLabels={accept:'Sí, quiere comprar',decline:'No desea los productos',change:'Solicitó modificaciones'};
 function showQuote(){
  el('login-card').hidden=true;el('editor').hidden=false;
  el('ref').textContent=quote.code;el('identity').textContent=sellerProfile.name+' · '+sellerProfile.branch+' · '+sellerProfile.code;
@@ -53,6 +55,7 @@ function showQuote(){
   buttons.append(minus,value,plus);controls.append(label,buttons);card.append(controls);el('items').append(card);
  }
  updateTotal();el('sharing').hidden=true;
+ decisionUI();
 }
 function updateTotal(){
  let total=0,ok=pricingEnabled;
@@ -113,7 +116,7 @@ async function openQuote(){
  if(snapshot.data()?.seller_uid!==uid)
    throw Error('Esta cotización está asignada a otro vendedor. Pide al administrador que la reasigne.');
  quote={...snapshot.data(),items:validLines(snapshot.data().items)};
- await fetchProducts(quote.items);showQuote();
+ await fetchProducts(quote.items);showQuote();startDecisionWatch();
 }
 
 el('login-form').onsubmit=async event=>{
@@ -129,8 +132,87 @@ el('login-form').onsubmit=async event=>{
   await openQuote();
  }catch(e){notice('No se pudo entrar: '+e.message)}finally{button.disabled=false}
 };
+function decisionUI(){
+ const panel=el('decision-panel');
+ if(!quote){panel.hidden=true;return;}
+ panel.hidden=false;
+ const closed=['pagada','cancelada','entregada'].includes(quote.status)||Boolean(clientClosure);
+ const choice=clientChoice?.choice||'';
+ el('decision-summary').textContent=closed
+  ?(quote.status==='pagada'||clientClosure==='pagada'?'Factura pagada y cerrada':'Factura cancelada y cerrada')
+  :choiceLabels[choice]||'El cliente todavía no ha respondido esta cotización.';
+ el('decision-date').textContent=clientChoice?.created_at?.toDate
+  ?'Respuesta registrada: '+clientChoice.created_at.toDate().toLocaleString('es-VE'):'';
+ el('continue-actions').hidden=closed||choice!=='accept';
+ el('cancel-request-form').hidden=closed||Boolean(cancellationRequest)||quote.status==='en_revision';
+ const phone=normalizeVenezuelanPhone(quote.phone||incomingPhone);
+ if(phone){
+  const message='Hola. Te escribe POLADENT Casa Dental sobre tu cotización '+quote.code+'. Vamos a continuar con la atención de tu pedido.';
+  el('continue-whatsapp').href='https://wa.me/'+phone+'?text='+encodeURIComponent(message);
+ }else{
+  el('continue-actions').hidden=true;
+ }
+ const requestStatus=el('cancel-request-status');
+ requestStatus.hidden=!cancellationRequest;
+ requestStatus.textContent=cancellationRequest
+  ?'Solicitud de cancelación enviada al administrador. Motivo: '+cancellationRequest.reason+
+   '. La cotización permanece revisada hasta que el administrador decida.':'';
+ // Una cotización cerrada no puede continuar editándose.
+ const disabled=closed||Boolean(clientChoice);
+ for(const id of ['save','customer-name','phone','note']){
+  el(id).disabled=disabled;
+ }
+ for(const button of el('items').querySelectorAll('button'))button.disabled=disabled;
+ if(closed)el('sharing').hidden=true;
+}
+function clearDecisionWatch(){
+ if(stopCustomerReply){stopCustomerReply();stopCustomerReply=null;}
+ if(stopCancellation){stopCancellation();stopCancellation=null;}
+ clientChoice=null;clientClosure='';cancellationRequest=null;
+}
+function startDecisionWatch(){
+ clearDecisionWatch();
+ if(!quote)return;
+ const ref=quote.code;
+ stopCustomerReply=onSnapshot(doc(db,'sparkQuoteResponses',ref),snapshot=>{
+  if(!quote||quote.code!==ref)return;
+  clientChoice=snapshot.exists()?snapshot.data():null;
+  clientClosure=clientChoice?.closure||'';
+  decisionUI();
+ },error=>notice('No se pudo consultar la respuesta del cliente: '+error.message));
+ stopCancellation=onSnapshot(doc(db,'sparkQuoteCancellationRequests',ref),snapshot=>{
+  if(!quote||quote.code!==ref)return;
+  cancellationRequest=snapshot.exists()?snapshot.data():null;
+  decisionUI();
+ },error=>{
+  // Mostrar la decisión del cliente aunque la colección de solicitudes todavía
+  // esté pendiente de autorización en Firestore.
+  el('cancel-request-form').hidden=true;
+  notice('La solicitud de cancelación aún no está habilitada: '+error.message);
+ });
+ decisionUI();
+}
+el('cancel-request-form').onsubmit=async event=>{
+ event.preventDefault();
+ const reason=safeString(el('cancel-reason').value,180);
+ if(reason.length<8){notice('Explica el motivo con al menos 8 caracteres.');return;}
+ if(!quote||['pagada','cancelada','entregada'].includes(quote.status))
+  {notice('La cotización ya está cerrada.');return;}
+ if(!window.confirm('¿Enviar al administrador una solicitud de cancelación? No cerrará la cotización.'))return;
+ const button=el('send-cancel-request');button.disabled=true;
+ try{
+  const uid=await validateSeller();
+  await setDoc(doc(db,'sparkQuoteCancellationRequests',quote.code),{
+   reference:quote.code,seller_uid:uid,seller_code:sellerProfile.code,
+   reason,created_at:serverTimestamp()
+  });
+  el('cancel-reason').value='';
+  notice('Solicitud enviada. El administrador deberá autorizar la cancelación.');
+ }catch(error){notice('No se pudo solicitar la cancelación: '+error.message)}
+ finally{button.disabled=false}
+};
 el('logout').onclick=async()=>{
- await signOut(auth);quote=null;alias=null;sellerProfile=null;
+ clearDecisionWatch();await signOut(auth);quote=null;alias=null;sellerProfile=null;
  el('editor').hidden=true;el('login-card').hidden=false;
 };
 async function transact(patch){
@@ -157,6 +239,7 @@ el('save-form').onsubmit=async event=>{
   const response_token=quote.response_token||newResponseToken();
   await transact({items:validLines(quote.items),phone,note,status:'revisada',response_token});
   showQuote();
+  decisionUI();
   const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch,quote.response_token),send=whatsappURL(phone,link,quote.code);
   el('preview').href=link;el('whatsapp').href=send;el('sharing').hidden=false;
   notice('Revisión guardada. Abre WhatsApp y envía el enlace al cliente.');
