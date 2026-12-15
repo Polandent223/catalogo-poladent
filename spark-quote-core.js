@@ -52,7 +52,7 @@ export function whatsappURL(phone,link,code){
   '¿Deseas continuar con estos productos?',
   'Abre este enlace para ver el precio y responder SÍ o NO:',
   link,
-  'Tu respuesta quedará registrada. Este resumen no es factura fiscal.'].join('\\n');
+  'Tu respuesta quedará registrada. Este resumen no es factura fiscal.'].join('\n');
  return 'https://wa.me/'+num+'?text='+encodeURIComponent(message);
 }
 
