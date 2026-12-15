@@ -1,6 +1,6 @@
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
-import {getFirestore,doc,getDoc,getDocs,collection,writeBatch,updateDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import {getFirestore,doc,getDoc,getDocs,collection,writeBatch,updateDoc,serverTimestamp,runTransaction} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {privateCode,codePattern,safeString,sellerLoginEmail} from './spark-quote-core.js';
 import {splitPrivateNote} from './spark-quote-customer.js';
 import {calculateReviewedQuote} from './spark-quote-pricing.js';
@@ -147,14 +147,24 @@ async function listQuotes(){
  await adminOnly(auth.currentUser);
  const docs=await getDocs(collection(db,'sparkQuotes'));
  const quotes=docs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.updated_at?.seconds||0)-(a.updated_at?.seconds||0)).slice(0,100);
+ const replyRecords=await getDocs(collection(db,'sparkQuoteResponses'));
+ const replies=new Map(replyRecords.docs.map(d=>[d.id,d.data()]));
  const area=el('quotes');area.replaceChildren();
  if(!quotes.length){area.append(textNode('p','Todavía no hay cotizaciones guardadas en modo gratuito.'));return;}
  for(const q of quotes){
   const card=document.createElement('div');card.className='product';
   const customer=splitPrivateNote(q.note);
+  const reply=replies.get(q.code)||null;
   card.append(textNode('strong',(customer.name||'Cliente sin nombre registrado')+' · '+q.code));
   card.append(textNode('p','Sede: '+q.branch+' · Contacto: '+(q.phone||'Sin número registrado')));
-  card.append(textNode('p','Vendedor: '+q.seller_code+' · Estado: '+q.status+' · Revisión: '+q.revision));
+  const state=q.status==='pagada'?'Factura pagada':q.status==='cancelada'?'Factura cancelada':'Revisada';
+  card.append(textNode('p','Vendedor: '+q.seller_code+' · Estado: '+state+' · Revisión: '+q.revision));
+  const responseText=reply?.choice==='accept'?'Sí, desea comprar':reply?.choice==='decline'?'No desea los productos':reply?.choice==='change'?'Solicitó modificaciones':'Sin respuesta registrada';
+  const responseLine=textNode('p','Respuesta del cliente: '+responseText);
+  responseLine.style.fontWeight='700';
+  if(reply?.choice==='accept'&&q.status==='cancelada')responseLine.style.color='#b92c34';
+  card.append(responseLine);
+  if(reply?.created_at?.toDate)card.append(textNode('small','Respuesta registrada: '+reply.created_at.toDate().toLocaleString('es-VE')));
   card.append(textNode('small','Los importes definitivos se verifican por WhatsApp.'));
   const detail=document.createElement('div');detail.hidden=true;detail.style.cssText='margin:12px 0;padding:8px;background:#f0f5fa;border-radius:8px';
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
@@ -173,14 +183,41 @@ async function listQuotes(){
   show.onclick=async()=>{try{if(detail.hidden)await loadDetails();else detail.hidden=true;}catch(e){notice('No se pudieron cargar los artículos: '+e.message)}};
   print.onclick=async()=>{try{await loadDetails();makeCommercialSheet(q,currentDetails);window.print();}catch(e){notice('No se pudo preparar la impresión: '+e.message)}};
   controls.append(show,print);card.append(controls,detail);
-  if(q.revision>0 && !['pagada','entregada','cancelada'].includes(q.status)){
-   const paid=document.createElement('button');paid.textContent='Confirmar pago verificado';
+  if(!['pagada','cancelada','entregada'].includes(q.status)){
+   const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+   async function closeQuote(newStatus,reason=''){
+    await adminOnly(auth.currentUser);
+    const quoteRef=doc(db,'sparkQuotes',q.code),replyRef=doc(db,'sparkQuoteResponses',q.code);
+    await runTransaction(db,async tx=>{
+     const [current,response]=await Promise.all([tx.get(quoteRef),tx.get(replyRef)]);
+     if(!current.exists())throw Error('La cotización ya no existe.');
+     const currentStatus=current.data().status;
+     if(['pagada','cancelada','entregada'].includes(currentStatus))throw Error('Esta cotización ya fue cerrada.');
+     const note=reason?(String(current.data().note||'')+'\\n[Motivo de cancelación: '+reason+']').slice(0,400):current.data().note;
+     tx.update(quoteRef,{status:newStatus,note,updated_at:serverTimestamp()});
+     if(response.exists())tx.update(replyRef,{closure:newStatus});
+     else tx.set(replyRef,{reference:q.code,choice:'none',token:'',closure:newStatus,created_at:serverTimestamp()});
+    });
+    notice('Cotización '+q.code+' cerrada como '+newStatus+'.');
+    await listQuotes();
+   }
+   const paid=document.createElement('button');paid.type='button';paid.textContent='Registrar factura pagada';
    paid.onclick=async()=>{
-    if(!confirm('Confirma únicamente después de verificar que el dinero fue recibido por Poladent.'))return;
-    try{await updateDoc(doc(db,'sparkQuotes',q.code),{status:'pagada',updated_at:serverTimestamp()});notice('Pago registrado.');await listQuotes();}
-    catch(e){notice('No se pudo cambiar el estado: '+e.message)}
+    if(!confirm('Confirma que POLADENT verificó el pago recibido. Esta acción cerrará la cotización.'))return;
+    try{await closeQuote('pagada');}catch(e){notice('No fue posible cerrar: '+e.message)}
    };
-   card.append(paid);
+   const cancelled=document.createElement('button');cancelled.type='button';cancelled.className='quiet';cancelled.textContent='Autorizar cancelación';
+   cancelled.onclick=async()=>{
+    const reason=window.prompt(reply?.choice==='accept'
+     ?'ATENCIÓN: el cliente aceptó. Explica por qué debe cancelarse la venta:'
+     :'Indica el motivo obligatorio de la cancelación:');
+    if(reason===null)return;
+    const trimmed=reason.trim().slice(0,160);
+    if(trimmed.length<8){notice('Debes escribir un motivo de al menos 8 caracteres.');return;}
+    if(!confirm('¿Confirmas cerrar y cancelar la cotización? El motivo quedará registrado.'))return;
+    try{await closeQuote('cancelada',trimmed);}catch(e){notice('No fue posible cancelar: '+e.message)}
+   };
+   actions.append(paid,cancelled);card.append(actions);
   }
   if(!['pagada','entregada','cancelada'].includes(q.status)){
    const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:12px';
