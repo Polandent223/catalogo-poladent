@@ -2,6 +2,8 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {getFirestore,doc,getDoc,setDoc,runTransaction,serverTimestamp,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {parseSummaryFragment} from './quote-cart.js';
+import {readLivePricing} from './catalog-live-pricing.js';
+import {formatUSD} from './catalog-pricing.js';
 import {normalizeCustomerName,splitPrivateNote,combinePrivateNote} from './spark-quote-customer.js';
 import {codePattern,privateCode,validLines,normalizeVenezuelanPhone,safeString,newQuoteReference,reviewedURL,whatsappURL,newResponseToken} from './spark-quote-core.js';
 const app=initializeApp(window.CATALOGO_FIREBASE,'spark-seller-login'),auth=getAuth(app),db=getFirestore(app);
@@ -40,6 +42,18 @@ function showQuote(){
   const details=document.createElement('small');
   details.textContent=(product?.brand||'')+' · Solicitadas: '+item.requested+' · '+(product?.status==='sold_out'?'Agotado':product?'Verificar existencias':'No disponible');
   card.append(details);
+  const price=product?.price_usd;
+  if(pricingEnabled&&price!==undefined&&price!==null&&Number.isFinite(Number(price))&&Number(price)>0){
+   const amounts=document.createElement('p');
+   amounts.className='help';
+   amounts.textContent='Precio catálogo: '+formatUSD(price)+' por unidad · Subtotal confirmado: '+
+    formatUSD(Math.round(Number(price)*100)*item.confirmed/100);
+   card.append(amounts);
+  }else{
+   const priceInfo=document.createElement('p');
+   priceInfo.className='help';priceInfo.textContent='Precio por confirmar con Poladent';
+   card.append(priceInfo);
+  }
   const controls=document.createElement('div');controls.className='controls';
   const label=document.createElement('strong');label.textContent='Confirmadas';
   const buttons=document.createElement('div');buttons.className='quantity';
@@ -73,9 +87,23 @@ async function fetchProducts(items){
  const contacts=await getDoc(doc(db,'catalogPublic','_catalog_contacts')).catch(()=>null);
  const setting=contacts?.data()||{};
  pricingEnabled=setting.pricing?.enabled===true || setting.show_prices===true || setting.prices_enabled===true;
+ let live=null;
+ try{live=await readLivePricing(window.CATALOGO_FIREBASE);}catch(error){
+  console.warn('Usando última publicación pública disponible:',error.message);
+ }
+ if(live?.enabled===false)pricingEnabled=false;
+ if(live?.enabled===true&&live.indexed)pricingEnabled=true;
  for(const item of items){
   const snap=await getDoc(doc(db,'catalogPublic',item.id));
-  if(snap.exists()&&['available','sold_out'].includes(snap.data().status))products.set(item.id,snap.data());
+  if(snap.exists()&&['available','sold_out'].includes(snap.data().status)){
+   const data={...snap.data()};
+   if(live?.enabled===false)delete data.price_usd;
+   else if(live?.enabled===true&&live.indexed){
+    if(Object.prototype.hasOwnProperty.call(live.prices,item.id))data.price_usd=live.prices[item.id];
+    else delete data.price_usd;
+   }
+   products.set(item.id,data);
+  }
  }
 }
 async function validateSeller(){
