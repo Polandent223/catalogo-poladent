@@ -1,6 +1,6 @@
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
-import {getFirestore,doc,getDoc,getDocs,collection,writeBatch,updateDoc,serverTimestamp,runTransaction} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import {getFirestore,doc,getDoc,getDocs,collection,writeBatch,updateDoc,serverTimestamp,runTransaction,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {privateCode,codePattern,safeString,sellerLoginEmail} from './spark-quote-core.js';
 import {splitPrivateNote} from './spark-quote-customer.js';
 import {calculateReviewedQuote} from './spark-quote-pricing.js';
@@ -9,6 +9,8 @@ import {formatUSD,formatVES} from './catalog-pricing.js';
 const app=initializeApp(window.CATALOGO_FIREBASE),auth=getAuth(app),db=getFirestore(app);
 const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
 let people=[];
+let stopResponses=null;
+let ignoreFirstResponseSnapshot=true;
 el('generate-pin').onclick=()=>{
  const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
  const bytes=new Uint8Array(18);crypto.getRandomValues(bytes);
@@ -28,10 +30,18 @@ async function adminOnly(user){
  return true;
 }
 onAuthStateChanged(auth,async user=>{
+ if(stopResponses){stopResponses();stopResponses=null;}
  el('panel').hidden=true;el('login-panel').hidden=!user;
  if(!user)return;
- try{await adminOnly(user);el('login-panel').hidden=true;el('panel').hidden=false;await listSellers();await listQuotes();}
- catch(e){notice(e.message);el('panel').hidden=true;el('login-panel').hidden=false;}
+ try{
+  await adminOnly(user);el('login-panel').hidden=true;el('panel').hidden=false;
+  await listSellers();await listQuotes();
+  ignoreFirstResponseSnapshot=true;
+  stopResponses=onSnapshot(collection(db,'sparkQuoteResponses'),()=>{
+   if(ignoreFirstResponseSnapshot){ignoreFirstResponseSnapshot=false;return;}
+   listQuotes().catch(error=>notice('No se pudieron actualizar las respuestas: '+error.message));
+  },error=>console.warn('Respuestas en vivo no disponibles:',error.code||error.message));
+ }catch(e){notice(e.message);el('panel').hidden=true;el('login-panel').hidden=false;}
 });
 el('login-form').onsubmit=async event=>{
  event.preventDefault();try{await signInWithEmailAndPassword(auth,el('email').value.trim(),el('password').value);el('password').value='';}catch(e){notice('No pudimos iniciar sesión: '+e.message)}
