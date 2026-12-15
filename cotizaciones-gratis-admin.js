@@ -11,6 +11,7 @@ const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
 let people=[];
 let stopResponses=null;
 let stopCancellationRequests=null;
+let stopPaymentReports=null;
 let ignoreFirstResponseSnapshot=true;
 el('generate-pin').onclick=()=>{
  const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -33,12 +34,18 @@ async function adminOnly(user){
 onAuthStateChanged(auth,async user=>{
  if(stopResponses){stopResponses();stopResponses=null;}
  if(stopCancellationRequests){stopCancellationRequests();stopCancellationRequests=null;}
+ if(stopPaymentReports){stopPaymentReports();stopPaymentReports=null;}
  el('panel').hidden=true;el('login-panel').hidden=!user;
  if(!user)return;
  try{
   await adminOnly(user);el('login-panel').hidden=true;el('panel').hidden=false;
   await listSellers();await listQuotes();
   ignoreFirstResponseSnapshot=true;
+  let firstPaymentSnapshot=true;
+  stopPaymentReports=onSnapshot(collection(db,'sparkQuotePaymentReports'),()=>{
+   if(firstPaymentSnapshot){firstPaymentSnapshot=false;return;}
+   listQuotes().catch(error=>notice('No se pudieron actualizar los pagos reportados: '+error.message));
+  },error=>console.warn('Reportes de pago en vivo pendientes:',error.code||error.message));
   let firstCancellationSnapshot=true;
   stopCancellationRequests=onSnapshot(collection(db,'sparkQuoteCancellationRequests'),()=>{
    if(firstCancellationSnapshot){firstCancellationSnapshot=false;return;}
@@ -177,6 +184,11 @@ async function listQuotes(){
   const requests=await getDocs(collection(db,'sparkQuoteCancellationRequests'));
   cancellations=new Map(requests.docs.map(d=>[d.id,d.data()]));
  }catch(error){console.warn('Solicitudes de cancelación pendientes:',error.code||error.message)}
+ let payments=new Map();
+ try{
+  const records=await getDocs(collection(db,'sparkQuotePaymentReports'));
+  payments=new Map(records.docs.map(d=>[d.id,d.data()]));
+ }catch(error){console.warn('Reportes de pago pendientes:',error.code||error.message)}
  const area=el('quotes');area.replaceChildren();
  if(!quotes.length){area.append(textNode('p','Todavía no hay cotizaciones guardadas en modo gratuito.'));return;}
  for(const q of quotes){
@@ -184,6 +196,7 @@ async function listQuotes(){
   const customer=splitPrivateNote(q.note);
   const reply=replies.get(q.code)||null;
   const cancellation=cancellations.get(q.code)||null;
+  const payment=payments.get(q.code)||null;
   card.append(textNode('strong',(customer.name||'Cliente sin nombre registrado')+' · '+q.code));
   card.append(textNode('p','Sede: '+q.branch+' · Contacto: '+(q.phone||'Sin número registrado')));
   const state=q.status==='pagada'?'Factura pagada':q.status==='cancelada'?'Factura cancelada':'Revisada';
@@ -194,6 +207,12 @@ async function listQuotes(){
   if(reply?.choice==='accept'&&q.status==='cancelada')responseLine.style.color='#b92c34';
   card.append(responseLine);
   if(reply?.created_at?.toDate)card.append(textNode('small','Respuesta registrada: '+reply.created_at.toDate().toLocaleString('es-VE')));
+  if(payment){
+   const alert=textNode('p','PAGO REPORTADO POR EL VENDEDOR · PENDIENTE DE VERIFICACIÓN: '+payment.payment_reference);
+   alert.style.cssText='font-weight:700;color:#165884;background:#e9f5ff;padding:10px;border-radius:8px';
+   card.append(alert);
+   if(payment.created_at?.toDate)card.append(textNode('small','Reportado: '+payment.created_at.toDate().toLocaleString('es-VE')));
+  }
   if(cancellation){
    const alert=textNode('p','SOLICITUD DEL VENDEDOR PARA CANCELAR: '+cancellation.reason);
    alert.style.cssText='color:#973224;font-weight:700;background:#fff4ed;padding:10px;border-radius:8px';
@@ -244,7 +263,7 @@ async function listQuotes(){
    }
    const paid=document.createElement('button');paid.type='button';paid.textContent='Registrar factura pagada';
    paid.onclick=async()=>{
-    if(!confirm('Confirma que POLADENT verificó el pago recibido. Esta acción cerrará la cotización.'))return;
+    if(!confirm((payment?'El vendedor reportó un pago ('+payment.payment_reference+'). ':'')+'¿Verificaste que el dinero fue recibido en POLADENT? Al confirmar se cerrará automáticamente como Factura pagada.'))return;
     try{await closeQuote('pagada');}catch(e){notice('No fue posible cerrar: '+e.message)}
    };
    const cancelled=document.createElement('button');cancelled.type='button';cancelled.className='quiet';cancelled.textContent='Autorizar cancelación';
