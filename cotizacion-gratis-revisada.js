@@ -97,7 +97,15 @@ async function main(){
   :'Tasa BCV sin verificar. No se presenta un importe estimado en bolívares.';
  // El cliente no necesita cuenta ni PIN para responder: la respuesta se envía
  // al WhatsApp oficial configurado, con su referencia. Nada cambia en Firestore.
- const contactList=quoteReplyContacts(catalog.contacts||[]);
+ let contactList=quoteReplyContacts(catalog.contacts||[]);
+ if(!contactList.length){
+  // El respaldo estático puede estar atrasado; consultar contactos públicos
+  // directamente antes de ocultar el botón de respuesta.
+  try{
+   const contactSnap=await getDoc(doc(db,'catalogPublic','_catalog_contacts'));
+   contactList=quoteReplyContacts(contactSnap.data()?.contacts||[]);
+  }catch{}
+ }
  const panel=el('reply-panel'),selector=el('reply-contact');
  selector.replaceChildren();
  if(contactList.length && /^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)){
