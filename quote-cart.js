@@ -120,14 +120,27 @@ export function cartWhatsAppURL(phone,lines,products,details,summaryLink,financi
   const ref=/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(params.get('ref')||'')?params.get('ref'):'';
   const clientName=String(details?.name||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,80);
   const clientPhone=String(details?.phone||'').replace(/[^0-9+() -]/g,'').trim().slice(0,24);
+  // Enlace EXCLUSIVO del vendedor, enviado al WhatsApp de Poladent. No se
+  // agrega el teléfono al resumen público ni al enlace que copia el cliente.
+  // El fragmento # no se transmite al servidor web; el vendedor lo elimina
+  // de la barra de direcciones nada más abrirlo y lo guarda en Firestore privado.
+  let sellerLink=singleLink.href;
+  const normalizedPhone=String(details?.phone||'').replace(/[^0-9]/g,'').replace(/^0(?=4(?:12|14|16|24|26)[0-9]{7}$)/,'58');
+  if(/^58(?:412|414|416|424|426)[0-9]{7}$/.test(normalizedPhone)){
+    const vendor=new URL('cotizaciones-gratis-vendedor.html',singleLink);
+    const fragment=new URLSearchParams(singleLink.hash.slice(1));
+    fragment.set('telefono',normalizedPhone);
+    vendor.hash=fragment.toString();
+    sellerLink=vendor.href;
+  }
   const text=[
     'Hola, POLADENT Casa Dental. Solicito revisar estos productos:',
     '',
     ...(ref?['Referencia de consulta: '+ref]:[]),
     ...(clientName?['Cliente: '+clientName]:[]),
     ...(clientPhone?['Teléfono de contacto: '+clientPhone]:[]),
-    'Resumen de solicitud (un único enlace):',
-    singleLink.href,
+    'Enlace para revisión del vendedor (un único enlace):',
+    sellerLink,
     '',
     'Ciudad: '+quote.city,
     'Productos diferentes: '+totals.products,
