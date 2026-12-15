@@ -34,7 +34,16 @@
  <p class="help" id="decision-date"></p>
  <div id="continue-actions" hidden>
   <a id="continue-whatsapp" class="button" target="_blank" rel="noopener noreferrer">Continuar atención por WhatsApp</a>
-  <p class="help">El vendedor no puede marcar como pagada la cotización. El administrador registra el pago después de verificarlo.</p>
+  <div id="payment-step" hidden style="margin-top:12px">
+   <h2>Finalizar la venta</h2>
+   <p class="help">Solo reporta que el cliente pagó cuando tengas su confirmación o comprobante. El administrador verificará el dinero antes de cerrar la cotización.</p>
+   <form id="payment-report-form">
+    <label>Referencia o detalle del pago<input id="payment-reference" maxlength="120" minlength="5" required placeholder="Ej.: transferencia 1234 / efectivo recibido"></label>
+    <button type="submit" id="report-payment">Reportar pago para verificación</button>
+   </form>
+   <p id="payment-report-status" class="help" hidden></p>
+  </div>
+  <p class="help">Una vez verificado el pago por Poladent, el administrador cerrará la factura automáticamente al confirmar.</p>
  </div>
  <form id="cancel-request-form" hidden>
   <h2>Solicitar cancelación</h2>
@@ -45,4 +54,4 @@
  <p id="cancel-request-status" class="help" hidden></p>
 </section><p id="feedback" role="status" aria-live="polite"></p>
 <p class="footer">POLADENT Casa Dental · Valencia y Maracay · Prueba Spark</p>
-</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-vendedor.js?v=20261215-decisions2"></script></body></html>
+</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-vendedor.js?v=20261215-paymentflow1"></script></body></html>
