@@ -148,10 +148,12 @@ function decisionUI(){
  const contactStarted=localStorage.getItem('poladent-contacted-'+quote.code)==='1';
  el('continue-whatsapp').hidden=contactStarted||Boolean(paymentReport);
  el('payment-step').hidden=closed||choice!=='accept'||(!contactStarted&&!paymentReport);
- el('payment-report-form').hidden=Boolean(paymentReport)||closed;
+ el('payment-report-form').hidden=closed;
  el('payment-report-status').hidden=!paymentReport;
  el('payment-report-status').textContent=paymentReport
-  ?'Referencia de pago: '+paymentReport.payment_reference+'. '+(closed?'Venta cerrada.':'Registrada para esta venta.'):'';
+  ?'Referencia de pago registrada: '+paymentReport.payment_reference+'. '+(closed?'Venta cerrada.':'Confirma para finalizar la venta.'):'';
+ el('payment-reference').required=!paymentReport;
+ el('payment-reference').disabled=Boolean(paymentReport);
 
  el('cancel-request-form').hidden=closed||Boolean(cancellationRequest)||quote.status==='en_revision';
  const phone=normalizeVenezuelanPhone(quote.phone||incomingPhone);
@@ -220,7 +222,7 @@ el('payment-report-form').onsubmit=async event=>{
  if(!quote||clientChoice?.choice!=='accept'||clientClosure||['pagada','cancelada'].includes(quote.status)){
   notice('La cotización debe estar aceptada y abierta para reportar un pago.');return;
  }
- const paymentReference=safeString(el('payment-reference').value,120);
+ const paymentReference=paymentReport?.payment_reference||safeString(el('payment-reference').value,120);
  if(paymentReference.length<5){notice('Indica la referencia o detalle del pago.');return;}
  if(!window.confirm('¿Confirmas bajo tu responsabilidad que el pago fue recibido y comprobado? La factura se marcará como PAGADA y se cerrará inmediatamente. Esta acción no se puede deshacer desde el vendedor.'))return;
  const button=el('report-payment');button.disabled=true;
@@ -239,9 +241,9 @@ el('payment-report-form').onsubmit=async event=>{
     throw Error('La cotización está cerrada o asignada a otro vendedor.');
    if(!response.exists()||response.data().choice!=='accept'||response.data().closure)
     throw Error('El cliente debe haber aceptado la cotización y no debe estar cerrada.');
-   if(payment.exists())throw Error('Esta venta ya tiene una referencia de pago registrada.');
+   if(payment.exists()&&payment.data().seller_uid!==uid)throw Error('La referencia fue registrada por otro vendedor.');
    if(cancel.exists())throw Error('Existe una solicitud de cancelación; el administrador debe resolverla.');
-   tx.set(reportRef,{
+   if(!payment.exists())tx.set(reportRef,{
     reference:ref,seller_uid:uid,seller_code:sellerProfile.code,
     payment_reference:paymentReference,created_at:serverTimestamp()
    });
