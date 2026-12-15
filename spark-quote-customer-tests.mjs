@@ -34,4 +34,16 @@ assert.ok(!sellerHtml.includes('id="save-status"'),'No permitir al vendedor cerr
 assert.ok(adminPage.includes("collection(db,'sparkQuoteResponses')"),'Administrador consulta respuesta registrada.');
 assert.ok(adminPage.includes("Autorizar cancelación"),'Administrador debe validar cancelación.');
 assert.ok(adminPage.includes("Registrar factura pagada"),'Administrador controla el pago.');
+const sellerDecisionHtml=readFileSync('cotizaciones-gratis-vendedor.html','utf8');
+const rules=readFileSync('firestore.rules','utf8');
+assert.ok(sellerDecisionHtml.includes('id="decision-summary"'),'El vendedor ve la respuesta del cliente.');
+assert.ok(sellerDecisionHtml.includes('id="cancel-request-form"'),'El vendedor solicita la cancelación con motivo.');
+assert.ok(sellerDecisionHtml.includes('id="continue-whatsapp"'),'El vendedor puede continuar una aceptación.');
+assert.ok(sellerPage.includes("onSnapshot(doc(db,'sparkQuoteResponses'"),'Respuesta del cliente se observa en tiempo real.');
+assert.ok(sellerPage.includes("onSnapshot(doc(db,'sparkQuoteCancellationRequests'"),'Solicitud registrada se observa en tiempo real.');
+assert.ok(sellerPage.includes("setDoc(doc(db,'sparkQuoteCancellationRequests'"),'El vendedor envía solicitud privada al administrador.');
+assert.ok(adminPage.includes("SOLICITUD DEL VENDEDOR PARA CANCELAR"),'El administrador ve los motivos.');
+assert.ok(adminPage.includes("EL CLIENTE ACEPTÓ, PERO EL VENDEDOR SOLICITA CANCELAR"),'Se señala la discrepancia.');
+assert.ok(rules.includes('match /sparkQuoteCancellationRequests/{ref}'),'Existe colección de solicitudes protegida.');
+assert.ok(rules.includes('allow update, delete: if false;'),'Solicitud no puede alterarse por vendedores.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
