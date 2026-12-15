@@ -31,7 +31,7 @@ export function sellerLoginEmail(code){
  const random=new Uint8Array(12);crypto.getRandomValues(random);
  return privateCode(code).toLowerCase()+'-'+[...random].map(x=>x.toString(16).padStart(2,'0')).join('')+'@cuentas.catalogopoladent.com';
 }
-export function reviewedURL(code,items,note,branch=''){
+export function reviewedURL(code,items,note,branch='',responseToken=''){
  const lines=validLines(items);
  const url=new URL('cotizacion-gratis-revisada.html',location.href);
  const params=new URLSearchParams();
@@ -39,6 +39,7 @@ export function reviewedURL(code,items,note,branch=''){
  params.set('pedido',lines.map(p=>p.id+'='+p.confirmed).join(','));
  if(note)params.set('nota',safeString(note,200));
  if(['Valencia','Maracay'].includes(branch))params.set('sede',branch);
+ if(/^[a-f0-9]{48}$/.test(responseToken))params.set('respuesta',responseToken);
  url.hash=params.toString();
  return url.href;
 }
@@ -49,4 +50,9 @@ export function whatsappURL(phone,link,code){
   'Referencia: '+code,'Productos confirmados: '+link,
   'La disponibilidad y el precio final se verifican por WhatsApp. Este enlace no es factura fiscal.'].join('\n');
  return 'https://wa.me/'+num+'?text='+encodeURIComponent(message);
+}
+
+export function newResponseToken(){
+ const random=new Uint8Array(24);crypto.getRandomValues(random);
+ return [...random].map(v=>v.toString(16).padStart(2,'0')).join('');
 }
