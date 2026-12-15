@@ -46,4 +46,12 @@ assert.ok(adminPage.includes("SOLICITUD DEL VENDEDOR PARA CANCELAR"),'El adminis
 assert.ok(adminPage.includes("EL CLIENTE ACEPTÓ, PERO EL VENDEDOR SOLICITA CANCELAR"),'Se señala la discrepancia.');
 assert.ok(rules.includes('match /sparkQuoteCancellationRequests/{ref}'),'Existe colección de solicitudes protegida.');
 assert.ok(rules.includes('allow update, delete: if false;'),'Solicitud no puede alterarse por vendedores.');
+assert.ok(sellerDecisionHtml.includes('id="payment-step"'),'Vendedor ve paso de reportar pago tras contactar.');
+assert.ok(sellerDecisionHtml.includes('id="payment-report-form"'),'Existe formulario explícito de pago reportado.');
+assert.ok(sellerPage.includes("localStorage.setItem('poladent-contacted-'"),'WhatsApp lleva al siguiente paso local.');
+assert.ok(sellerPage.includes("onSnapshot(doc(db,'sparkQuotePaymentReports'"),'El reporte de pago se recupera en tiempo real.');
+assert.ok(sellerPage.includes("setDoc(doc(db,'sparkQuotePaymentReports'"),'Reportar pago no modifica estado de la factura.');
+assert.ok(adminPage.includes("PAGO REPORTADO POR EL VENDEDOR"),'El administrador ve el reporte.');
+assert.ok(rules.includes('match /sparkQuotePaymentReports/{ref}'),'La seguridad controla reportes de pago.');
+assert.ok(!sellerPage.includes("updateDoc(doc(db,'sparkQuotes',"),'El vendedor no puede cerrar la venta directamente.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
