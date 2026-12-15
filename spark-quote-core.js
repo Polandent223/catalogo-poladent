@@ -31,13 +31,14 @@ export function sellerLoginEmail(code){
  const random=new Uint8Array(12);crypto.getRandomValues(random);
  return privateCode(code).toLowerCase()+'-'+[...random].map(x=>x.toString(16).padStart(2,'0')).join('')+'@cuentas.catalogopoladent.com';
 }
-export function reviewedURL(code,items,note){
+export function reviewedURL(code,items,note,branch=''){
  const lines=validLines(items);
  const url=new URL('cotizacion-gratis-revisada.html',location.href);
  const params=new URLSearchParams();
  params.set('ref',code);
  params.set('pedido',lines.map(p=>p.id+'='+p.confirmed).join(','));
  if(note)params.set('nota',safeString(note,200));
+ if(['Valencia','Maracay'].includes(branch))params.set('sede',branch);
  url.hash=params.toString();
  return url.href;
 }
