@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/catalogAdmins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/catalogAdmins/$(request.auth.uid)).data.active == true;
+    }
+    // Crear este documento de forma manual desde la consola. Nadie se autonombra admin.
+    match /catalogAdmins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    // Eventos de estadísticas. Cualquiera puede registrar una acción estrictamente
+    // validada, pero SOLO los administradores pueden leer el historial.
+    // Los registros son inmutables: nadie puede editarlos ni borrarlos.
+    match /catalogAnalyticsEvents/{id} {
+      allow get, list: if isAdmin();
+      allow create: if
+        request.resource.data.keys().hasOnly(['type','seconds','brand','product_id','created_at'])
+        && request.resource.data.keys().hasAll(['type','seconds','brand','product_id','created_at'])
+        && request.resource.data.type in ['visit','engagement','whatsapp','product_open']
+        && request.resource.data.seconds is int
+        && (request.resource.data.type == 'engagement'
+          ? request.resource.data.seconds >= 5 && request.resource.data.seconds <= 60
+          : request.resource.data.seconds == 0)
+        && request.resource.data.brand is string
+        && request.resource.data.brand.size() <= 80
+        && request.resource.data.product_id is string
+        && request.resource.data.product_id.size() <= 140
+        && request.resource.data.created_at == request.time;
+      allow update, delete: if false;
+    }
+    // Inventario completo. Solo administradores autorizados.
+    match /catalogProducts/{id} {
+      allow read, write: if isAdmin();
+    }
+    // Vista pública separada: jamás se exponen artículos ocultos.
+    match /catalogPublic/{id} {
+      allow get, list: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.status in ['available', 'sold_out'];
+      allow delete: if isAdmin();
+    }
+
+    // Piloto Spark: las credenciales PIN son contraseñas gestionadas por Firebase Auth.
+    // Ninguna contraseña o hash de PIN se almacena en Firestore ni se expone al cliente.
+    function sparkSeller() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.active == true
+        && exists(/databases/$(database)/documents/sparkQuoteCodes/$(get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code))
+        && get(/databases/$(database)/documents/sparkQuoteCodes/$(get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code)).data.uid == request.auth.uid;
+    }
+    function sparkOwnsQuote() {
+      return sparkSeller()
+        && resource.data.seller_uid == request.auth.uid
+        && resource.data.seller_code == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code;
+    }
+    // Solo se consulta un código específico para iniciar sesión. No se permite enumerar.
+    match /sparkQuoteCodes/{code} {
+      allow get: if code.matches('VEN-[A-Z0-9]{3,12}');
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /sparkQuoteSellers/{uid} {
+      allow get: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    // Respuesta de una sola vez: el enlace del cliente contiene una capacidad
+    // aleatoria de 192 bits generada por el vendedor al revisar el pedido.
+    // Nunca permite modificar cotizaciones ni marcar pagos desde el público.
+    match /sparkQuoteResponses/{ref} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (
+        ref.matches('POL-[0-9]{8}-[A-F0-9]{8}')
+        && exists(/databases/$(database)/documents/sparkQuotes/$(ref))
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.status == 'revisada'
+        && request.resource.data.keys().hasOnly(['reference','choice','token','closure','created_at'])
+        && request.resource.data.keys().hasAll(['reference','choice','token','closure','created_at'])
+        && request.resource.data.reference == ref
+        && request.resource.data.choice in ['accept','decline','change']
+        && request.resource.data.token is string
+        && request.resource.data.token == get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.response_token
+        && request.resource.data.closure == ''
+        && request.resource.data.created_at == request.time
+      );
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+    // Solicitud del vendedor, independiente del estado. Nunca permite cerrar
+    // una venta ni modificar la decisión del cliente. Solo el administrador cierra.
+    match /sparkQuoteCancellationRequests/{ref} {
+      allow get: if isAdmin() || (
+        sparkSeller()
+        && exists(/databases/$(database)/documents/sparkQuotes/$(ref))
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.seller_uid == request.auth.uid
+      );
+      allow list: if isAdmin();
+      allow create: if sparkSeller()
+        && ref.matches('POL-[0-9]{8}-[A-F0-9]{8}')
+        && exists(/databases/$(database)/documents/sparkQuotes/$(ref))
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.seller_uid == request.auth.uid
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.status == 'revisada'
+        && request.resource.data.keys().hasOnly(['reference','seller_uid','seller_code','reason','created_at'])
+        && request.resource.data.keys().hasAll(['reference','seller_uid','seller_code','reason','created_at'])
+        && request.resource.data.reference == ref
+        && request.resource.data.seller_uid == request.auth.uid
+        && request.resource.data.seller_code == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 8
+        && request.resource.data.reason.size() <= 180
+        && request.resource.data.created_at == request.time;
+      allow update, delete: if false;
+    }
+    match /sparkQuotes/{ref} {
+      allow get: if isAdmin() || sparkOwnsQuote();
+      // Consultas de la bandeja del vendedor deben filtrar seller_uid == auth.uid.
+      allow list: if isAdmin() || sparkOwnsQuote();
+      allow create: if sparkSeller()
+        && ref.matches('POL-[0-9]{8}-[A-F0-9]{8}')
+        && request.resource.data.keys().hasOnly(['code','seller_uid','seller_code','branch','items','status','revision','phone','note','created_at','updated_at'])
+        && request.resource.data.keys().hasAll(['code','seller_uid','seller_code','branch','items','status','revision','phone','note','created_at','updated_at'])
+        && request.resource.data.code == ref
+        && request.resource.data.seller_uid == request.auth.uid
+        && request.resource.data.seller_code == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code
+        && request.resource.data.branch == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.branch
+        && request.resource.data.status == 'en_revision'
+        && request.resource.data.revision == 0
+        && request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 20
+        && request.resource.data.phone == ''
+        && request.resource.data.note == ''
+        && request.resource.data.created_at == request.time
+        && request.resource.data.updated_at == request.time;
+      allow update: if isAdmin() || (
+        sparkOwnsQuote()
+        && !(resource.data.status in ['pagada','entregada','cancelada'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items','status','revision','phone','note','response_token','updated_at'])
+        && request.resource.data.items is list
+        && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 20
+        && request.resource.data.status == 'revisada'
+        && !exists(/databases/$(database)/documents/sparkQuoteResponses/$(ref))
+        && request.resource.data.response_token is string
+        && request.resource.data.response_token.matches('[a-f0-9]{48}')
+        && (!('response_token' in resource.data) || request.resource.data.response_token == resource.data.response_token)
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 16
+        && request.resource.data.note is string && request.resource.data.note.size() <= 400
+        && request.resource.data.updated_at == request.time
+      );
+      allow delete: if false;
+    }
+  }
+}
