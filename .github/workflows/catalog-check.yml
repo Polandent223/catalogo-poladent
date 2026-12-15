@@ -32,7 +32,7 @@ jobs:
           node --input-type=module --check < cotizaciones-vendedor.js
           node --input-type=module --check < cotizacion-revisada.js
           node --input-type=module --check < cotizaciones-admin.js
-          for f in spark-quote-core.js spark-quote-pricing.js spark-quote-replies.js cotizaciones-gratis-admin.js cotizaciones-gratis-vendedor.js cotizacion-gratis-revisada.js; do node --input-type=module --check < "$f"; done
+          for f in spark-quote-core.js spark-quote-pricing.js spark-quote-replies.js spark-quote-customer.js cotizaciones-gratis-admin.js cotizaciones-gratis-vendedor.js cotizacion-gratis-revisada.js; do node --input-type=module --check < "$f"; done
       - name: Probar reglas de Firestore para cotizaciones sin Blaze
         run: |
           java -version
@@ -70,6 +70,8 @@ jobs:
         run: node whatsapp-tests.mjs
       - name: Probar revisión de cotizaciones y permisos por vendedor
         run: node seller-quotes-tests.mjs
+      - name: Probar nombre del cliente y comprobante de cotización comercial
+        run: node spark-quote-customer-tests.mjs
       - name: Probar cotización comercial completa USD y BCV sin exponer datos privados
         run: node spark-quote-pricing-tests.mjs
       - name: Probar carrito sin precios y cotización conjunta
