@@ -8,8 +8,14 @@ const baseline=fs.readFileSync('firestore.spark-v1.rules','utf8').replace(/\r\n/
 if(!String(release.rulesetName||'').startsWith('projects/catalogo-poladent/rulesets/')||
  release.rulesetName!==ruleset.name)
  throw Error('Ruleset remoto no corresponde al proyecto Poladent.');
-const file=(ruleset.source?.files||[]).find(f=>f.name==='firestore.rules');
-if(!file||typeof file.content!=='string')throw Error('No se pudo obtener el archivo de reglas activas.');
+const files=(ruleset.source?.files||[]).filter(f=>
+ typeof f.content==='string' &&
+ ['firestore.rules','firestore.spark-merged.rules'].includes(f.name) &&
+ f.content.includes('service cloud.firestore') &&
+ f.content.includes('match /sparkQuotes/{ref}'));
+if(files.length!==1)throw Error('No se pudo identificar de forma única el archivo activo de reglas (respaldo preservado).');
+const file=files[0];
+console.log('Archivo activo reconocido:',file.name);
 const original=file.content.replace(/\r\n/g,'\n');
 const marker='    // Piloto Spark: las credenciales PIN';
 const closeMarker='\n  }\n}';
