@@ -137,6 +137,7 @@ function decisionUI(){
  if(!quote){panel.hidden=true;return;}
  panel.hidden=false;
  const closed=['pagada','cancelada','entregada'].includes(quote.status)||Boolean(clientClosure);
+ el('quote-state').value=quote.status==='pagada'?'Factura pagada':quote.status==='cancelada'?'Factura cancelada':'Revisada';
  const choice=clientChoice?.choice||'';
  el('decision-summary').textContent=closed
   ?(quote.status==='pagada'||clientClosure==='pagada'?'Factura pagada y cerrada':'Factura cancelada y cerrada')
@@ -150,7 +151,7 @@ function decisionUI(){
  el('payment-report-form').hidden=Boolean(paymentReport)||closed;
  el('payment-report-status').hidden=!paymentReport;
  el('payment-report-status').textContent=paymentReport
-  ?'Pago reportado al administrador: '+paymentReport.payment_reference+'. Pendiente de verificar antes de cerrar.':'';
+  ?'Referencia de pago: '+paymentReport.payment_reference+'. '+(closed?'Venta cerrada.':'Registrada para esta venta.'):'';
 
  el('cancel-request-form').hidden=closed||Boolean(cancellationRequest)||quote.status==='en_revision';
  const phone=normalizeVenezuelanPhone(quote.phone||incomingPhone);
@@ -221,17 +222,39 @@ el('payment-report-form').onsubmit=async event=>{
  }
  const paymentReference=safeString(el('payment-reference').value,120);
  if(paymentReference.length<5){notice('Indica la referencia o detalle del pago.');return;}
- if(!window.confirm('¿El cliente informó que pagó? Se enviará un aviso al administrador, NO se marcará como pagada hasta que verifique el dinero.'))return;
+ if(!window.confirm('¿Confirmas bajo tu responsabilidad que el pago fue recibido y comprobado? La factura se marcará como PAGADA y se cerrará inmediatamente. Esta acción no se puede deshacer desde el vendedor.'))return;
  const button=el('report-payment');button.disabled=true;
  try{
   const uid=await validateSeller();
-  await setDoc(doc(db,'sparkQuotePaymentReports',quote.code),{
-   reference:quote.code,seller_uid:uid,seller_code:sellerProfile.code,
-   payment_reference:paymentReference,created_at:serverTimestamp()
+  const ref=quote.code;
+  const quoteRef=doc(db,'sparkQuotes',ref);
+  const responseRef=doc(db,'sparkQuoteResponses',ref);
+  const reportRef=doc(db,'sparkQuotePaymentReports',ref);
+  await runTransaction(db,async tx=>{
+   const current=await tx.get(quoteRef);
+   const response=await tx.get(responseRef);
+   const payment=await tx.get(reportRef);
+   const cancel=await tx.get(doc(db,'sparkQuoteCancellationRequests',ref));
+   if(!current.exists()||current.data().seller_uid!==uid||current.data().status!=='revisada')
+    throw Error('La cotización está cerrada o asignada a otro vendedor.');
+   if(!response.exists()||response.data().choice!=='accept'||response.data().closure)
+    throw Error('El cliente debe haber aceptado la cotización y no debe estar cerrada.');
+   if(payment.exists())throw Error('Esta venta ya tiene una referencia de pago registrada.');
+   if(cancel.exists())throw Error('Existe una solicitud de cancelación; el administrador debe resolverla.');
+   tx.set(reportRef,{
+    reference:ref,seller_uid:uid,seller_code:sellerProfile.code,
+    payment_reference:paymentReference,created_at:serverTimestamp()
+   });
+   tx.update(responseRef,{closure:'pagada'});
+   tx.update(quoteRef,{status:'pagada',updated_at:serverTimestamp()});
   });
+  quote.status='pagada';
+  clientClosure='pagada';
+  paymentReport={payment_reference:paymentReference};
   el('payment-reference').value='';
-  notice('Pago reportado. POLADENT debe verificarlo para cerrar la factura.');
- }catch(error){notice('No se pudo registrar el reporte: '+error.message)}
+  decisionUI();
+  notice('Factura PAGADA y CERRADA. El administrador ya puede verla en el historial.');
+ }catch(error){notice('No se pudo cerrar la factura: '+error.message)}
  finally{button.disabled=false}
 };
 el('cancel-request-form').onsubmit=async event=>{
