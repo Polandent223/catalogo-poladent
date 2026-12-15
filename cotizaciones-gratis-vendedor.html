@@ -24,9 +24,8 @@
 <h2>Revisión guardada</h2><p>Enviaremos el resumen revisado al mismo cliente por WhatsApp.</p>
 <a id="whatsapp" class="button" target="_blank" rel="noopener noreferrer">Enviar revisión por WhatsApp</a>
 <a id="preview" target="_blank" rel="noopener noreferrer">Ver resumen revisado</a>
-<label>Estado del pedido<select id="status"><option value="revisada">Revisada</option><option value="aceptada">Cliente aceptó</option><option value="pago_pendiente">Pago pendiente</option><option value="pago_por_verificar">Pago por verificar</option><option value="cancelada">Cancelada</option></select></label>
-<button id="save-status" type="button">Registrar estado</button>
-<small>Solo el administrador verifica pagos. La cotización no es factura fiscal.</small>
+<label>Estado de la cotización<input type="text" value="Revisada" readonly></label>
+<small>El administrador confirma los pagos y autoriza las cancelaciones. La respuesta del cliente se registra por separado.</small>
 </section>
 </section><p id="feedback" role="status" aria-live="polite"></p>
 <p class="footer">POLADENT Casa Dental · Valencia y Maracay · Prueba Spark</p>
