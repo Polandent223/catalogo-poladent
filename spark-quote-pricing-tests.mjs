@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {calculateReviewedQuote} from './spark-quote-pricing.js';
+import {quoteReplyContacts,customerReplyURL} from './spark-quote-replies.js';
 const products=[
  {id:'a',name:'Limas',brand:'Denco',status:'available',price_usd:1.95},
  {id:'b',name:'Puntas',brand:'Denco',status:'available',price_usd:3.50},
@@ -25,6 +26,18 @@ assert.equal(partial.totalUSD,null);
 assert.equal(partial.totalVES,null);
 assert.throws(()=>calculateReviewedQuote([{id:'a',quantity:-1}],products,true),/Cantidad/);
 assert.throws(()=>calculateReviewedQuote([{id:'a',quantity:10000}],products,true),/Cantidad/);
+const contacts=quoteReplyContacts([{label:'Valencia',phone:'584226710634'},{label:'Duplicado',phone:'584226710634'},{label:'Otro',phone:'INVALID'}]);
+assert.equal(contacts.length,1);
+assert.equal(contacts[0].label,'Valencia');
+const accept=customerReplyURL('584226710634','POL-20261215-A1B2C3D4','accept');
+assert.ok(accept.startsWith('https://wa.me/584226710634?text='));
+assert.match(new URL(accept).searchParams.get('text'),/SÍ, ACEPTO/);
+assert.match(new URL(accept).searchParams.get('text'),/POL-20261215-A1B2C3D4/);
+const decline=customerReplyURL('584226710634','POL-20261215-A1B2C3D4','decline');
+assert.match(new URL(decline).searchParams.get('text'),/NO ACEPTO/);
+assert.equal(customerReplyURL('bad','POL-20261215-A1B2C3D4','accept'),'');
+assert.equal(customerReplyURL('584226710634','bad','accept'),'');
+assert.equal(customerReplyURL('584226710634','POL-20261215-A1B2C3D4','paid'),'');
 const viewer=readFileSync('cotizacion-gratis-revisada.js','utf8');
 const html=readFileSync('cotizacion-gratis-revisada.html','utf8');
 assert.ok(viewer.includes('readLivePricing('),'Usar índice público de precios actualizado.');
@@ -32,6 +45,8 @@ assert.ok(viewer.includes('fetchBcvRate()'),'Validar tasa BCV antes de calcular 
 assert.ok(viewer.includes('calculateReviewedQuote('),'Calcular importes sobre productos públicos.');
 assert.ok(!viewer.includes('sparkQuotes'),'La página pública no puede leer cotizaciones privadas.');
 assert.ok(!viewer.includes('phone'),'La página pública no puede incluir teléfono del cliente.');
-for(const id of ['total-usd','total-ves','rate-info','quote-date'])assert.ok(html.includes('id="'+id+'"'));
+for(const id of ['total-usd','total-ves','rate-info','quote-date','reply-panel','reply-contact','reply-accept','reply-decline'])assert.ok(html.includes('id="'+id+'"'));
 assert.ok(html.includes('no constituye un comprobante fiscal'));
+assert.ok(viewer.includes('customerReplyURL('));
+assert.ok(viewer.includes('quoteReplyContacts('));
 console.log('Cotización comercial: unitarios, subtotales, total USD, BCV, importes ausentes y privacidad correctos.');
