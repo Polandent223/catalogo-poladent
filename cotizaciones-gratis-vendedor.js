@@ -46,9 +46,11 @@ function showQuote(){
   if(pricingEnabled&&price!==undefined&&price!==null&&Number.isFinite(Number(price))&&Number(price)>0){
    const amounts=document.createElement('p');
    amounts.className='help';
-   amounts.textContent='Precio catálogo: '+formatUSD(price)+' por unidad · Subtotal confirmado: '+
-    formatUSD(Math.round(Number(price)*100)*item.confirmed/100);
+   const showAmounts=()=>{amounts.textContent='Precio catálogo: '+formatUSD(price)+' por unidad · Subtotal confirmado: '+
+    formatUSD(Math.round(Number(price)*100)*item.confirmed/100);};
+   showAmounts();
    card.append(amounts);
+   card.updateAmounts=showAmounts;
   }else{
    const priceInfo=document.createElement('p');
    priceInfo.className='help';priceInfo.textContent='Precio por confirmar con Poladent';
@@ -63,7 +65,7 @@ function showQuote(){
   const change=delta=>{
    if(product?.status!=='available' && delta>0){notice('Este producto no aparece como disponible. Comprueba inventario.');return}
    item.confirmed=Math.max(0,Math.min(item.requested,item.confirmed+delta));
-   value.textContent=String(item.confirmed);updateTotal();el('sharing').hidden=true;
+   value.textContent=String(item.confirmed);card.updateAmounts?.();updateTotal();el('sharing').hidden=true;
   };
   minus.onclick=()=>change(-1);plus.onclick=()=>change(1);
   buttons.append(minus,value,plus);controls.append(label,buttons);card.append(controls);el('items').append(card);
