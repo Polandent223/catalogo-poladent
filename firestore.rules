@@ -87,7 +87,18 @@ service cloud.firestore {
         && request.resource.data.closure == ''
         && request.resource.data.created_at == request.time
       );
-      allow update: if isAdmin();
+      // Seller may close only an accepted, still-open sale, with a matching
+      // immutable payment reference and quote status updated in the same batch.
+      allow update: if isAdmin() || (
+        sparkSeller()
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.seller_uid == request.auth.uid
+        && resource.data.choice == 'accept'
+        && resource.data.closure == ''
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closure'])
+        && request.resource.data.closure == 'pagada'
+        && getAfter(/databases/$(database)/documents/sparkQuotes/$(ref)).data.status == 'pagada'
+        && getAfter(/databases/$(database)/documents/sparkQuotePaymentReports/$(ref)).data.seller_uid == request.auth.uid
+      );
       allow delete: if false;
     }
     // Solicitud del vendedor, independiente del estado. Nunca permite cerrar
@@ -162,7 +173,22 @@ service cloud.firestore {
         && request.resource.data.note == ''
         && request.resource.data.created_at == request.time
         && request.resource.data.updated_at == request.time;
+      // One-shot seller closure: no edits to product, customer or payment data.
+      // The payment report and customer closure must commit atomically.
       allow update: if isAdmin() || (
+        sparkOwnsQuote()
+        && resource.data.status == 'revisada'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updated_at'])
+        && request.resource.data.status == 'pagada'
+        && request.resource.data.updated_at == request.time
+        && exists(/databases/$(database)/documents/sparkQuoteResponses/$(ref))
+        && get(/databases/$(database)/documents/sparkQuoteResponses/$(ref)).data.choice == 'accept'
+        && get(/databases/$(database)/documents/sparkQuoteResponses/$(ref)).data.closure == ''
+        && getAfter(/databases/$(database)/documents/sparkQuoteResponses/$(ref)).data.closure == 'pagada'
+        && getAfter(/databases/$(database)/documents/sparkQuotePaymentReports/$(ref)).data.seller_uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/sparkQuotePaymentReports/$(ref)).data.reference == ref
+        && !exists(/databases/$(database)/documents/sparkQuoteCancellationRequests/$(ref))
+      ) || (
         sparkOwnsQuote()
         && !(resource.data.status in ['pagada','entregada','cancelada'])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items','status','revision','phone','note','response_token','updated_at'])
