@@ -2,6 +2,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase
 import {getAuth,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {getFirestore,doc,getDoc,setDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {parseSummaryFragment} from './quote-cart.js';
+import {normalizeCustomerName,splitPrivateNote,combinePrivateNote} from './spark-quote-customer.js';
 import {codePattern,privateCode,validLines,normalizeVenezuelanPhone,safeString,newQuoteReference,reviewedURL,whatsappURL} from './spark-quote-core.js';
 const app=initializeApp(window.CATALOGO_FIREBASE,'spark-seller-login'),auth=getAuth(app),db=getFirestore(app);
 const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
@@ -9,8 +10,10 @@ const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
 // a Poladent. Lo retiramos enseguida de la barra de direcciones.
 const sellerFragment=new URLSearchParams(location.hash.slice(1));
 const incomingPhone=normalizeVenezuelanPhone(sellerFragment.get('telefono'));
-if(sellerFragment.has('telefono')){
+const incomingCustomerName=normalizeCustomerName(sellerFragment.get('cliente'));
+if(sellerFragment.has('telefono')||sellerFragment.has('cliente')){
  sellerFragment.delete('telefono');
+ sellerFragment.delete('cliente');
  history.replaceState(history.state,'',location.pathname+location.search+'#'+sellerFragment.toString());
 }
 const initialLines=parseSummaryFragment(location.hash);
@@ -23,7 +26,10 @@ function showQuote(){
  el('phone').value=quote.phone||incomingPhone||'';
  el('phone').readOnly=Boolean(incomingPhone&&!quote.phone);
  el('phone').title=el('phone').readOnly?'Número recibido desde la solicitud del cliente':'Número registrado en esta cotización';
- el('note').value=quote.note||'';
+ const customer=splitPrivateNote(quote.note);
+ el('customer-name').value=customer.name||incomingCustomerName||'';
+ el('customer-name').readOnly=Boolean(customer.name||incomingCustomerName);
+ el('note').value=customer.note;
  el('items').replaceChildren();
  for(const item of quote.items){
   const product=products.get(item.id);
@@ -145,11 +151,12 @@ async function transact(patch){
 el('save-form').onsubmit=async event=>{
  event.preventDefault();const button=el('save');button.disabled=true;
  try{
-  const phone=normalizeVenezuelanPhone(el('phone').value),note=safeString(el('note').value,400);
+  const phone=normalizeVenezuelanPhone(el('phone').value);
+  const note=combinePrivateNote(el('customer-name').value,safeString(el('note').value,300));
   if(!phone)throw Error('Escribe un número de WhatsApp válido.');
   await transact({items:validLines(quote.items),phone,note,status:'revisada'});
   showQuote();
-  const link=reviewedURL(quote.code,quote.items,quote.note,sellerProfile.branch),send=whatsappURL(phone,link,quote.code);
+  const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch),send=whatsappURL(phone,link,quote.code);
   el('preview').href=link;el('whatsapp').href=send;el('sharing').hidden=false;
   el('status').value='revisada';notice('Revisión guardada. Abre WhatsApp y envía el enlace al cliente.');
  }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false}
