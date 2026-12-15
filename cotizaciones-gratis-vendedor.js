@@ -1,5 +1,5 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import {getAuth,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {getFirestore,doc,getDoc,setDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {parseSummaryFragment} from './quote-cart.js';
 import {normalizeCustomerName,splitPrivateNote,combinePrivateNote} from './spark-quote-customer.js';
@@ -158,17 +158,29 @@ el('save-form').onsubmit=async event=>{
   showQuote();
   const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch),send=whatsappURL(phone,link,quote.code);
   el('preview').href=link;el('whatsapp').href=send;el('sharing').hidden=false;
-  el('status').value='revisada';notice('Revisión guardada. Abre WhatsApp y envía el enlace al cliente.');
+  notice('Revisión guardada. Abre WhatsApp y envía el enlace al cliente.');
  }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false}
-};
-el('save-status').onclick=async()=>{
- try{
-  const status=el('status').value;
-  if(!['revisada','aceptada','pago_pendiente','pago_por_verificar','cancelada'].includes(status))throw Error('Estado no permitido.');
-  await transact({status});notice('Estado registrado: '+status+'.');
- }catch(e){notice('No se pudo actualizar el estado: '+e.message)}
 };
 if(!initialLines.length){
  notice('Abre un enlace de carrito recibido por WhatsApp para iniciar una cotización.');
  el('login').disabled=true;
 }
+
+// Reutilizar la sesión ya autenticada del mismo dispositivo sin volver a pedir PIN.
+// Se valida en Firestore que el vendedor continúa autorizado en cada apertura.
+onAuthStateChanged(auth,async user=>{
+ if(!user)return;
+ if(el('editor').hidden===false)return;
+ try{
+  const profile=await getDoc(doc(db,'sparkQuoteSellers',user.uid));
+  if(!profile.exists()||profile.data()?.active!==true)return;
+  const code=profile.data().code;
+  if(!codePattern.test(code))return;
+  const codeDoc=await getDoc(doc(db,'sparkQuoteCodes',code));
+  if(!codeDoc.exists()||codeDoc.data()?.uid!==user.uid||codeDoc.data()?.active!==true)return;
+  alias={...codeDoc.data(),code};
+  el('code').value=code;
+  await openQuote();
+  notice('Sesión de vendedor recuperada. Para cambiar de vendedor, pulsa Salir.');
+ }catch(error){notice('No se pudo recuperar la sesión anterior: '+error.message)}
+});
