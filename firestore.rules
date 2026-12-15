@@ -90,6 +90,31 @@ service cloud.firestore {
       allow update: if isAdmin();
       allow delete: if false;
     }
+    // Solicitud del vendedor, independiente del estado. Nunca permite cerrar
+    // una venta ni modificar la decisión del cliente. Solo el administrador cierra.
+    match /sparkQuoteCancellationRequests/{ref} {
+      allow get: if isAdmin() || (
+        sparkSeller()
+        && exists(/databases/$(database)/documents/sparkQuotes/$(ref))
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.seller_uid == request.auth.uid
+      );
+      allow list: if isAdmin();
+      allow create: if sparkSeller()
+        && ref.matches('POL-[0-9]{8}-[A-F0-9]{8}')
+        && exists(/databases/$(database)/documents/sparkQuotes/$(ref))
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.seller_uid == request.auth.uid
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.status == 'revisada'
+        && request.resource.data.keys().hasOnly(['reference','seller_uid','seller_code','reason','created_at'])
+        && request.resource.data.keys().hasAll(['reference','seller_uid','seller_code','reason','created_at'])
+        && request.resource.data.reference == ref
+        && request.resource.data.seller_uid == request.auth.uid
+        && request.resource.data.seller_code == get(/databases/$(database)/documents/sparkQuoteSellers/$(request.auth.uid)).data.code
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 8
+        && request.resource.data.reason.size() <= 180
+        && request.resource.data.created_at == request.time;
+      allow update, delete: if false;
+    }
     match /sparkQuotes/{ref} {
       allow get: if isAdmin() || sparkOwnsQuote();
       // Consultas de la bandeja del vendedor deben filtrar seller_uid == auth.uid.
