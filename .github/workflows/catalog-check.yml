@@ -32,7 +32,7 @@ jobs:
           node --input-type=module --check < cotizaciones-vendedor.js
           node --input-type=module --check < cotizacion-revisada.js
           node --input-type=module --check < cotizaciones-admin.js
-          for f in spark-quote-core.js spark-quote-pricing.js cotizaciones-gratis-admin.js cotizaciones-gratis-vendedor.js cotizacion-gratis-revisada.js; do node --input-type=module --check < "$f"; done
+          for f in spark-quote-core.js spark-quote-pricing.js spark-quote-replies.js cotizaciones-gratis-admin.js cotizaciones-gratis-vendedor.js cotizacion-gratis-revisada.js; do node --input-type=module --check < "$f"; done
       - name: Probar reglas de Firestore para cotizaciones sin Blaze
         run: |
           java -version
