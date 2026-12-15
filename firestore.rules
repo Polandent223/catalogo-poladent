@@ -68,6 +68,28 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update, delete: if isAdmin();
     }
+    // Respuesta de una sola vez: el enlace del cliente contiene una capacidad
+    // aleatoria de 192 bits generada por el vendedor al revisar el pedido.
+    // Nunca permite modificar cotizaciones ni marcar pagos desde el público.
+    match /sparkQuoteResponses/{ref} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (
+        ref.matches('POL-[0-9]{8}-[A-F0-9]{8}')
+        && exists(/databases/$(database)/documents/sparkQuotes/$(ref))
+        && get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.status == 'revisada'
+        && request.resource.data.keys().hasOnly(['reference','choice','token','closure','created_at'])
+        && request.resource.data.keys().hasAll(['reference','choice','token','closure','created_at'])
+        && request.resource.data.reference == ref
+        && request.resource.data.choice in ['accept','decline','change']
+        && request.resource.data.token is string
+        && request.resource.data.token == get(/databases/$(database)/documents/sparkQuotes/$(ref)).data.response_token
+        && request.resource.data.closure == ''
+        && request.resource.data.created_at == request.time
+      );
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
     match /sparkQuotes/{ref} {
       allow get: if isAdmin() || sparkOwnsQuote();
       // Consultas de la bandeja del vendedor deben filtrar seller_uid == auth.uid.
@@ -90,10 +112,14 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         sparkOwnsQuote()
         && !(resource.data.status in ['pagada','entregada','cancelada'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items','status','revision','phone','note','updated_at'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items','status','revision','phone','note','response_token','updated_at'])
         && request.resource.data.items is list
         && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 20
-        && request.resource.data.status in ['revisada','aceptada','pago_pendiente','pago_por_verificar','cancelada']
+        && request.resource.data.status == 'revisada'
+        && !exists(/databases/$(database)/documents/sparkQuoteResponses/$(ref))
+        && request.resource.data.response_token is string
+        && request.resource.data.response_token.matches('[a-f0-9]{48}')
+        && (!('response_token' in resource.data) || request.resource.data.response_token == resource.data.response_token)
         && request.resource.data.revision == resource.data.revision + 1
         && request.resource.data.phone is string && request.resource.data.phone.size() <= 16
         && request.resource.data.note is string && request.resource.data.note.size() <= 400
