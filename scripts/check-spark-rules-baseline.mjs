@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const release=JSON.parse(fs.readFileSync('previous-firestore-release.json','utf8'));
 const ruleset=JSON.parse(fs.readFileSync('previous-firestore-ruleset.json','utf8'));
 const committed=fs.readFileSync('firestore.rules','utf8').replace(/\r\n/g,'\n');
-const baseline=fs.readFileSync('firestore.spark-v2.rules','utf8').replace(/\r\n/g,'\n');
+const baseline=fs.readFileSync('firestore.spark-v3.rules','utf8').replace(/\r\n/g,'\n');
 if(!String(release.rulesetName||'').startsWith('projects/catalogo-poladent/rulesets/')||
  release.rulesetName!==ruleset.name)
  throw Error('Ruleset remoto no corresponde al proyecto Poladent.');
@@ -32,7 +32,8 @@ if(live.spark!==old.spark&&live.spark!==next.spark){
 }
 for(const match of ['match /sparkQuoteCodes/{code}','match /sparkQuoteSellers/{uid}',
  'match /sparkQuotes/{ref}','match /sparkQuoteResponses/{ref}',
- 'match /sparkQuoteCancellationRequests/{ref}']){
+ 'match /sparkQuoteCancellationRequests/{ref}',
+ 'match /sparkQuotePaymentReports/{ref}']){
  if(!next.spark.includes(match))throw Error('Falta una colección obligatoria de cotizaciones: '+match);
 }
 const merged=original.slice(0,live.start)+committed.slice(next.start,next.end).trimEnd()+original.slice(live.end);
