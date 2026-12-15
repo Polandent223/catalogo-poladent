@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const release=JSON.parse(fs.readFileSync('previous-firestore-release.json','utf8'));
 const ruleset=JSON.parse(fs.readFileSync('previous-firestore-ruleset.json','utf8'));
 const committed=fs.readFileSync('firestore.rules','utf8').replace(/\r\n/g,'\n');
-const baseline=fs.readFileSync('firestore.spark-v3.rules','utf8').replace(/\r\n/g,'\n');
+const baseline=fs.readFileSync('firestore.spark-v4.rules','utf8').replace(/\r\n/g,'\n');
 if(!String(release.rulesetName||'').startsWith('projects/catalogo-poladent/rulesets/')||
  release.rulesetName!==ruleset.name)
  throw Error('Ruleset remoto no corresponde al proyecto Poladent.');
