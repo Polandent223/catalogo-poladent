@@ -20,7 +20,7 @@ const initialLines=parseSummaryFragment(location.hash);
 let quoteCode=new URLSearchParams(location.hash.slice(1)).get('ref')||'';
 if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode))quoteCode=newQuoteReference();
 let sellerProfile=null,alias=null,quote=null,products=new Map(),pricingEnabled=false;
-let stopCustomerReply=null,stopCancellation=null,clientChoice=null,clientClosure='',cancellationRequest=null;
+let stopCustomerReply=null,stopCancellation=null,stopPaymentReport=null,clientChoice=null,clientClosure='',cancellationRequest=null,paymentReport=null;
 const choiceLabels={accept:'Sí, quiere comprar',decline:'No desea los productos',change:'Solicitó modificaciones'};
 function showQuote(){
  el('login-card').hidden=true;el('editor').hidden=false;
@@ -144,6 +144,14 @@ function decisionUI(){
  el('decision-date').textContent=clientChoice?.created_at?.toDate
   ?'Respuesta registrada: '+clientChoice.created_at.toDate().toLocaleString('es-VE'):'';
  el('continue-actions').hidden=closed||choice!=='accept';
+ const contactStarted=localStorage.getItem('poladent-contacted-'+quote.code)==='1';
+ el('continue-whatsapp').hidden=contactStarted||Boolean(paymentReport);
+ el('payment-step').hidden=closed||choice!=='accept'||(!contactStarted&&!paymentReport);
+ el('payment-report-form').hidden=Boolean(paymentReport)||closed;
+ el('payment-report-status').hidden=!paymentReport;
+ el('payment-report-status').textContent=paymentReport
+  ?'Pago reportado al administrador: '+paymentReport.payment_reference+'. Pendiente de verificar antes de cerrar.':'';
+
  el('cancel-request-form').hidden=closed||Boolean(cancellationRequest)||quote.status==='en_revision';
  const phone=normalizeVenezuelanPhone(quote.phone||incomingPhone);
  if(phone){
@@ -168,7 +176,8 @@ function decisionUI(){
 function clearDecisionWatch(){
  if(stopCustomerReply){stopCustomerReply();stopCustomerReply=null;}
  if(stopCancellation){stopCancellation();stopCancellation=null;}
- clientChoice=null;clientClosure='';cancellationRequest=null;
+ if(stopPaymentReport){stopPaymentReport();stopPaymentReport=null;}
+ clientChoice=null;clientClosure='';cancellationRequest=null;paymentReport=null;
 }
 function startDecisionWatch(){
  clearDecisionWatch();
@@ -180,6 +189,14 @@ function startDecisionWatch(){
   clientClosure=clientChoice?.closure||'';
   decisionUI();
  },error=>notice('No se pudo consultar la respuesta del cliente: '+error.message));
+ stopPaymentReport=onSnapshot(doc(db,'sparkQuotePaymentReports',ref),snapshot=>{
+  if(!quote||quote.code!==ref)return;
+  paymentReport=snapshot.exists()?snapshot.data():null;
+  decisionUI();
+ },error=>{
+  el('payment-report-form').hidden=true;
+  notice('El reporte de pago todavía no está habilitado: '+error.message);
+ });
  stopCancellation=onSnapshot(doc(db,'sparkQuoteCancellationRequests',ref),snapshot=>{
   if(!quote||quote.code!==ref)return;
   cancellationRequest=snapshot.exists()?snapshot.data():null;
@@ -192,6 +209,31 @@ function startDecisionWatch(){
  });
  decisionUI();
 }
+el('continue-whatsapp').addEventListener('click',()=>{
+ if(!quote)return;
+ localStorage.setItem('poladent-contacted-'+quote.code,'1');
+ decisionUI();
+});
+el('payment-report-form').onsubmit=async event=>{
+ event.preventDefault();
+ if(!quote||clientChoice?.choice!=='accept'||clientClosure||['pagada','cancelada'].includes(quote.status)){
+  notice('La cotización debe estar aceptada y abierta para reportar un pago.');return;
+ }
+ const paymentReference=safeString(el('payment-reference').value,120);
+ if(paymentReference.length<5){notice('Indica la referencia o detalle del pago.');return;}
+ if(!window.confirm('¿El cliente informó que pagó? Se enviará un aviso al administrador, NO se marcará como pagada hasta que verifique el dinero.'))return;
+ const button=el('report-payment');button.disabled=true;
+ try{
+  const uid=await validateSeller();
+  await setDoc(doc(db,'sparkQuotePaymentReports',quote.code),{
+   reference:quote.code,seller_uid:uid,seller_code:sellerProfile.code,
+   payment_reference:paymentReference,created_at:serverTimestamp()
+  });
+  el('payment-reference').value='';
+  notice('Pago reportado. POLADENT debe verificarlo para cerrar la factura.');
+ }catch(error){notice('No se pudo registrar el reporte: '+error.message)}
+ finally{button.disabled=false}
+};
 el('cancel-request-form').onsubmit=async event=>{
  event.preventDefault();
  const reason=safeString(el('cancel-reason').value,180);
