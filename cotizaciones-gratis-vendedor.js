@@ -71,24 +71,34 @@ async function openQuote(){
  const uid=await validateSeller();
  if(!initialLines.length)throw Error('El enlace no contiene productos. Abre el resumen desde WhatsApp.');
  const target=doc(db,'sparkQuotes',quoteCode);
- let snapshot=await getDoc(target);
- if(!snapshot.exists()){
-  const lines=validLines(initialLines);
-  await fetchProducts(lines);
-  for(const line of lines){if(products.get(line.id)?.status!=='available')line.confirmed=0;}
-  const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
+ const lines=validLines(initialLines);
+ await fetchProducts(lines);
+ for(const line of lines){if(products.get(line.id)?.status!=='available')line.confirmed=0;}
+ const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
    status:'en_revision',revision:0,items:lines,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()};
-  try{await setDoc(target,record)}catch(e){
-   // En una carrera la primera asignación sigue siendo la válida.
-   snapshot=await getDoc(target);
-   if(!snapshot.exists())throw e;
+ // Firestore no permite leer un documento inexistente con la regla de privacidad
+ // 'solo vendedor asignado'. Intentamos crearlo primero. Si ya existe, la regla
+ // impide sobrescribirlo y permitimos abrirlo solo si pertenece a este vendedor.
+ try{
+  await setDoc(target,record);
+ }catch(error){
+  // No tratar cualquier fallo como una cotización existente: comprobamos su lectura.
+  // Para otro vendedor, Firestore no concede lectura y el intento seguirá bloqueado.
+  let existing;
+  try{existing=await getDoc(target);}
+  catch{
+   throw Error('No se pudo crear o abrir la cotización. Verifica que el vendedor esté activo y que las reglas de seguridad estén publicadas.');
   }
-  snapshot=await getDoc(target);
+  if(!existing.exists())throw Error('No se pudo crear la cotización. '+(error?.message||''));
  }
- if(snapshot.data()?.seller_uid!==uid)throw Error('Esta cotización está asignada a otro vendedor. Pide al administrador que la reasigne.');
+ const snapshot=await getDoc(target);
+ if(!snapshot.exists())throw Error('No se pudo encontrar la cotización después de abrirla.');
+ if(snapshot.data()?.seller_uid!==uid)
+   throw Error('Esta cotización está asignada a otro vendedor. Pide al administrador que la reasigne.');
  quote={...snapshot.data(),items:validLines(snapshot.data().items)};
  await fetchProducts(quote.items);showQuote();
 }
+
 el('login-form').onsubmit=async event=>{
  event.preventDefault();
  const button=el('login');button.disabled=true;notice('');
