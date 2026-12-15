@@ -131,6 +131,16 @@ el('login-form').onsubmit=async event=>{
   await openQuote();
  }catch(e){notice('No se pudo entrar: '+e.message)}finally{button.disabled=false}
 };
+function refreshCustomerAskLink(){
+ if(!quote)return;
+ const ready=quote.status==='revisada'&&/^[a-f0-9]{48}$/.test(quote.response_token||'')&&
+  Boolean(quote.phone)&&!clientChoice&&!clientClosure&&!cancellationRequest;
+ el('sharing').hidden=!ready;
+ if(!ready)return;
+ const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch,quote.response_token);
+ el('preview').href=link;
+ el('whatsapp').href=whatsappURL(quote.phone,link,quote.code);
+}
 function decisionUI(){
  const panel=el('decision-panel');
  if(!quote){panel.hidden=true;return;}
@@ -173,6 +183,7 @@ function decisionUI(){
   el(id).disabled=disabled;
  }
  for(const button of el('items').querySelectorAll('button'))button.disabled=disabled;
+ refreshCustomerAskLink();
  if(closed)el('sharing').hidden=true;
 }
 function clearDecisionWatch(){
@@ -308,7 +319,7 @@ el('save-form').onsubmit=async event=>{
   decisionUI();
   const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch,quote.response_token),send=whatsappURL(phone,link,quote.code);
   el('preview').href=link;el('whatsapp').href=send;el('sharing').hidden=false;
-  notice('Revisión guardada. Abre WhatsApp y envía el enlace al cliente.');
+  notice('Cotización guardada. Pulsa «Preguntar al cliente por WhatsApp» para obtener una respuesta Sí o No.');
  }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false}
 };
 if(!initialLines.length&&!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(new URLSearchParams(location.hash.slice(1)).get('ref')||'')){
