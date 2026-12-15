@@ -56,18 +56,54 @@ function showQuote(){
    priceInfo.className='help';priceInfo.textContent='Precio por confirmar con Poladent';
    card.append(priceInfo);
   }
+  const availability=document.createElement('label');availability.className='availability-selector';
+  availability.textContent='Disponibilidad en esta tienda';
+  const select=document.createElement('select');
+  const availableOption=document.createElement('option');availableOption.value='available';availableOption.textContent='Disponible';
+  const missingOption=document.createElement('option');missingOption.value='missing';missingOption.textContent='No disponible en esta tienda';
+  select.append(availableOption,missingOption);
+  select.value=item.confirmed>0?'available':'missing';
+  availability.append(select);card.append(availability);
+  const statusLine=document.createElement('p');statusLine.className='help';
+  card.append(statusLine);
   const controls=document.createElement('div');controls.className='controls';
-  const label=document.createElement('strong');label.textContent='Confirmadas';
+  const label=document.createElement('strong');label.textContent='Cantidad disponible para el cliente';
   const buttons=document.createElement('div');buttons.className='quantity';
-  const minus=document.createElement('button');minus.type='button';minus.textContent='−';minus.setAttribute('aria-label','Quitar una unidad');
+  const minus=document.createElement('button');minus.type='button';minus.textContent='−';minus.setAttribute('aria-label','Reducir una unidad disponible');
   const value=document.createElement('strong');value.textContent=String(item.confirmed);
-  const plus=document.createElement('button');plus.type='button';plus.textContent='+';plus.setAttribute('aria-label','Agregar una unidad');
+  const plus=document.createElement('button');plus.type='button';plus.textContent='+';plus.setAttribute('aria-label','Aumentar una unidad disponible');
+  const redraw=()=>{
+   select.value=item.confirmed>0?'available':'missing';
+   value.textContent=String(item.confirmed);
+   statusLine.textContent=item.confirmed===0
+    ?'NO DISPONIBLE · El producto permanece en el pedido original y aparecerá al cliente con cantidad 0.'
+    :item.confirmed<item.requested
+     ?'Disponibilidad parcial: '+item.confirmed+' de '+item.requested+' unidades solicitadas.'
+     :'Disponible para cotizar: '+item.confirmed+' unidades.';
+   statusLine.style.color=item.confirmed===0?'#a42932':'#415d76';
+   buttons.hidden=item.confirmed===0;
+   card.updateAmounts?.();updateTotal();el('sharing').hidden=true;
+  };
+  select.onchange=()=>{
+   if(select.value==='missing')item.confirmed=0;
+   else{
+    if(product?.status!=='available'){
+     notice('El catálogo indica agotado o no disponible. No se puede confirmar existencias sin actualizar el catálogo.');
+     select.value='missing';return;
+    }
+    item.confirmed=Math.max(1,Math.min(item.requested,item.confirmed||item.requested));
+   }
+   redraw();
+  };
   const change=delta=>{
-   if(product?.status!=='available' && delta>0){notice('Este producto no aparece como disponible. Comprueba inventario.');return}
+   if(product?.status!=='available' && delta>0){
+    notice('Este producto no aparece como disponible. Comprueba inventario.');return;
+   }
    item.confirmed=Math.max(0,Math.min(item.requested,item.confirmed+delta));
-   value.textContent=String(item.confirmed);card.updateAmounts?.();updateTotal();el('sharing').hidden=true;
+   redraw();
   };
   minus.onclick=()=>change(-1);plus.onclick=()=>change(1);
+  redraw();
   buttons.append(minus,value,plus);controls.append(label,buttons);card.append(controls);el('items').append(card);
  }
  updateTotal();el('sharing').hidden=true;
@@ -212,7 +248,7 @@ function decisionUI(){
  for(const id of ['save','customer-name','phone','note']){
   el(id).disabled=disabled;
  }
- for(const button of el('items').querySelectorAll('button'))button.disabled=disabled;
+ for(const control of el('items').querySelectorAll('button,select'))control.disabled=disabled;
  refreshCustomerAskLink();
  if(closed)el('sharing').hidden=true;
 }
@@ -343,6 +379,14 @@ el('save-form').onsubmit=async event=>{
   const phone=normalizeVenezuelanPhone(el('phone').value);
   const note=combinePrivateNote(el('customer-name').value,safeString(el('note').value,300));
   if(!phone)throw Error('Escribe un número de WhatsApp válido.');
+  // Conservar inalterables los IDs y cantidades solicitadas: el vendedor
+  // únicamente confirma 0..solicitadas según sus existencias locales.
+  const original=await getDoc(doc(db,'sparkQuotes',quote.code));
+  if(!original.exists())throw Error('No se pudo recuperar la solicitud original.');
+  const originalItems=validLines(original.data().items);
+  if(originalItems.length!==quote.items.length||
+   originalItems.some((line,index)=>line.id!==quote.items[index].id||line.requested!==quote.items[index].requested))
+   throw Error('Los productos originales no pueden eliminarse ni sustituirse.');
   const response_token=quote.response_token||newResponseToken();
   await transact({items:validLines(quote.items),phone,note,status:'revisada',response_token});
   showQuote();
