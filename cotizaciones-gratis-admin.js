@@ -10,6 +10,7 @@ const app=initializeApp(window.CATALOGO_FIREBASE),auth=getAuth(app),db=getFirest
 const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
 let people=[];
 let stopResponses=null;
+let stopCancellationRequests=null;
 let ignoreFirstResponseSnapshot=true;
 el('generate-pin').onclick=()=>{
  const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -31,12 +32,18 @@ async function adminOnly(user){
 }
 onAuthStateChanged(auth,async user=>{
  if(stopResponses){stopResponses();stopResponses=null;}
+ if(stopCancellationRequests){stopCancellationRequests();stopCancellationRequests=null;}
  el('panel').hidden=true;el('login-panel').hidden=!user;
  if(!user)return;
  try{
   await adminOnly(user);el('login-panel').hidden=true;el('panel').hidden=false;
   await listSellers();await listQuotes();
   ignoreFirstResponseSnapshot=true;
+  let firstCancellationSnapshot=true;
+  stopCancellationRequests=onSnapshot(collection(db,'sparkQuoteCancellationRequests'),()=>{
+   if(firstCancellationSnapshot){firstCancellationSnapshot=false;return;}
+   listQuotes().catch(error=>notice('No se pudieron actualizar las cancelaciones: '+error.message));
+  },error=>console.warn('Solicitudes de cancelación en vivo no disponibles:',error.code||error.message));
   stopResponses=onSnapshot(collection(db,'sparkQuoteResponses'),()=>{
    if(ignoreFirstResponseSnapshot){ignoreFirstResponseSnapshot=false;return;}
    listQuotes().catch(error=>notice('No se pudieron actualizar las respuestas: '+error.message));
