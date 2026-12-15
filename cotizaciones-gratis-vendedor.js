@@ -149,7 +149,7 @@ el('save-form').onsubmit=async event=>{
   if(!phone)throw Error('Escribe un número de WhatsApp válido.');
   await transact({items:validLines(quote.items),phone,note,status:'revisada'});
   showQuote();
-  const link=reviewedURL(quote.code,quote.items,quote.note),send=whatsappURL(phone,link,quote.code);
+  const link=reviewedURL(quote.code,quote.items,quote.note,sellerProfile.branch),send=whatsappURL(phone,link,quote.code);
   el('preview').href=link;el('whatsapp').href=send;el('sharing').hidden=false;
   el('status').value='revisada';notice('Revisión guardada. Abre WhatsApp y envía el enlace al cliente.');
  }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false}
