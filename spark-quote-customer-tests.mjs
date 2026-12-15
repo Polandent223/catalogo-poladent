@@ -71,4 +71,15 @@ assert.ok(sellerHtml.includes('Preguntar al cliente por WhatsApp · Sí o No'),'
 assert.ok(sellerPage.includes('card.updateAmounts?.()'),'Los subtotales se actualizan al modificar cantidades.');
 assert.ok(sellerPage.includes("readLivePricing(window.CATALOGO_FIREBASE)"),'El vendedor usa precios públicos vigentes cuando estén disponibles.');
 assert.ok(sellerCore.includes("params.set('respuesta',responseToken)"),'La respuesta se mantiene vinculada al código seguro.');
+const followupHtml=readFileSync('cotizaciones-gratis-admin.html','utf8');
+assert.ok(sellerHtml.includes('No disponible') && sellerPage.includes("missingOption.value='missing'"),
+ 'Vendedor puede marcar la disponibilidad en su tienda sin borrar productos.');
+assert.ok(sellerPage.includes('item.confirmed=0'),'Marcar no disponible asigna cantidad cero.');
+assert.ok(sellerPage.includes("line.id!==quote.items[index].id||line.requested!==quote.items[index].requested"),
+ 'Se preserva el producto y cantidad originalmente solicitados.');
+assert.ok(customerPage.includes('NO DISPONIBLE EN ESTA TIENDA'),'El cliente ve el artículo agotado sin eliminarlo.');
+assert.ok(customerPage.includes('No se cobra este artículo'),'Un artículo no disponible no se cobra.');
+assert.ok(followupHtml.includes('id="quote-followup-filter"'),'El administrador puede filtrar las solicitudes sin atender.');
+assert.ok(followupHtml.includes('Sin seguimiento o abandonadas'),'El administrador ve las solicitudes olvidadas.');
+assert.ok(adminPage.includes('quoteFollowup(q,replies.get(q.code),now)'),'El seguimiento se clasifica sin cambiar el estado de venta.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
