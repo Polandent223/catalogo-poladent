@@ -67,6 +67,9 @@ const contactText=new URL(contactUrl).searchParams.get('text');
 assert.ok(contactText.includes('Cliente: Cliente Dental'));
 assert.ok(contactText.includes('Teléfono de contacto: 0412 1234567'));
 assert.ok(contactText.includes('Referencia de consulta: POL-20261027-A1B2C3D4'));
+assert.ok(contactText.includes('cotizaciones-gratis-vendedor.html#'), 'El asesor recibe el enlace de revisión directamente.');
+assert.ok(contactText.includes('telefono=584121234567'), 'El teléfono se transporta únicamente en el enlace del asesor.');
+assert.ok(!linkWithRef.includes('telefono='), 'El enlace de resumen público permanece sin teléfono.');
 assert.ok(!linkWithRef.includes('Cliente Dental'),'No filtrar nombre en enlace público');
 assert.ok(!linkWithRef.includes('0412'),'No filtrar teléfono en enlace público');
 
@@ -82,7 +85,7 @@ const msgUrl=cartWhatsAppURL('584121234567',lines,priced,
   {city:'Valencia',timing:'today'},summary,finance);
 assert.ok(msgUrl.startsWith('https://wa.me/584121234567?text='));
 const message=new URL(msgUrl).searchParams.get('text');
-assert.match(message,/Resumen de solicitud/);
+assert.match(message,/Enlace para revisión del vendedor/);
 assert.match(message,/Ciudad: Valencia/);
 assert.ok(!message.includes('Compra prevista'), 'No incluir fecha de compra en WhatsApp.');
 assert.match(message,/Productos diferentes: 2/);
