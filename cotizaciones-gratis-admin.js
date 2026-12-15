@@ -165,12 +165,18 @@ async function listQuotes(){
   const replyRecords=await getDocs(collection(db,'sparkQuoteResponses'));
   replies=new Map(replyRecords.docs.map(d=>[d.id,d.data()]));
  }catch(error){console.warn('Registro de respuestas aún no activado:',error.code||error.message);}
+ let cancellations=new Map();
+ try{
+  const requests=await getDocs(collection(db,'sparkQuoteCancellationRequests'));
+  cancellations=new Map(requests.docs.map(d=>[d.id,d.data()]));
+ }catch(error){console.warn('Solicitudes de cancelación pendientes:',error.code||error.message)}
  const area=el('quotes');area.replaceChildren();
  if(!quotes.length){area.append(textNode('p','Todavía no hay cotizaciones guardadas en modo gratuito.'));return;}
  for(const q of quotes){
   const card=document.createElement('div');card.className='product';
   const customer=splitPrivateNote(q.note);
   const reply=replies.get(q.code)||null;
+  const cancellation=cancellations.get(q.code)||null;
   card.append(textNode('strong',(customer.name||'Cliente sin nombre registrado')+' · '+q.code));
   card.append(textNode('p','Sede: '+q.branch+' · Contacto: '+(q.phone||'Sin número registrado')));
   const state=q.status==='pagada'?'Factura pagada':q.status==='cancelada'?'Factura cancelada':'Revisada';
@@ -181,6 +187,17 @@ async function listQuotes(){
   if(reply?.choice==='accept'&&q.status==='cancelada')responseLine.style.color='#b92c34';
   card.append(responseLine);
   if(reply?.created_at?.toDate)card.append(textNode('small','Respuesta registrada: '+reply.created_at.toDate().toLocaleString('es-VE')));
+  if(cancellation){
+   const alert=textNode('p','SOLICITUD DEL VENDEDOR PARA CANCELAR: '+cancellation.reason);
+   alert.style.cssText='color:#973224;font-weight:700;background:#fff4ed;padding:10px;border-radius:8px';
+   card.append(alert);
+   if(reply?.choice==='accept'){
+    const warning=textNode('p','ATENCIÓN: EL CLIENTE ACEPTÓ, PERO EL VENDEDOR SOLICITA CANCELAR. Debes revisar esta diferencia antes de cerrar.');
+    warning.style.cssText='color:#a6212e;font-weight:800';
+    card.append(warning);
+   }
+   if(cancellation.created_at?.toDate)card.append(textNode('small','Solicitud: '+cancellation.created_at.toDate().toLocaleString('es-VE')));
+  }
   card.append(textNode('small','Los importes definitivos se verifican por WhatsApp.'));
   const detail=document.createElement('div');detail.hidden=true;detail.style.cssText='margin:12px 0;padding:8px;background:#f0f5fa;border-radius:8px';
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
