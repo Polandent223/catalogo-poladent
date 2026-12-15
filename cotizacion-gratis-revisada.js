@@ -5,6 +5,7 @@ import {loadPublicSnapshot} from './catalog-public-snapshot.js';
 import {loadPublicCatalog} from './catalog-public-data.js';
 import {fetchBcvRate,formatUSD,formatVES,formatBcvRate} from './catalog-pricing.js';
 import {calculateReviewedQuote} from './spark-quote-pricing.js';
+import {quoteReplyContacts,customerReplyURL} from './spark-quote-replies.js';
 const app=initializeApp(window.CATALOGO_FIREBASE,'spark-public-quote'),db=getFirestore(app);
 const params=new URLSearchParams(location.hash.slice(1));
 const feedback=document.getElementById('feedback');
@@ -94,6 +95,31 @@ async function main(){
    ' · Fecha de vigencia '+rate.effective_date+
    ' · proveedor independiente; verificar en BCV antes del pago.'
   :'Tasa BCV sin verificar. No se presenta un importe estimado en bolívares.';
+ // El cliente no necesita cuenta ni PIN para responder: la respuesta se envía
+ // al WhatsApp oficial configurado, con su referencia. Nada cambia en Firestore.
+ const contactList=quoteReplyContacts(catalog.contacts||[]);
+ const panel=el('reply-panel'),selector=el('reply-contact');
+ selector.replaceChildren();
+ if(contactList.length && /^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)){
+  const branch=String(params.get('sede')||'').toLowerCase();
+  contactList.forEach((contact,index)=>{
+   const option=document.createElement('option');option.value=contact.phone;
+   option.textContent=contact.label;selector.append(option);
+  });
+  const preferred=contactList.find(c=>branch&&c.label.toLowerCase().includes(branch));
+  if(preferred)selector.value=preferred.phone;
+  const refresh=()=>{
+   el('reply-accept').href=customerReplyURL(selector.value,reference,'accept');
+   el('reply-decline').href=customerReplyURL(selector.value,reference,'decline');
+  };
+  selector.onchange=refresh;refresh();
+  panel.hidden=false;
+  el('reply-contact-label').hidden=contactList.length===1;
+ }else{
+  panel.hidden=true;
+  el('reply-help').hidden=false;
+  el('reply-help').textContent='Para responder, escribe directamente al WhatsApp oficial de POLADENT e indica la referencia de esta cotización.';
+ }
  const note=(params.get('nota')||'').slice(0,200);
  el('note').textContent=note?'Observación del vendedor (informativa): '+note:'';
  put(!result.confirmed
