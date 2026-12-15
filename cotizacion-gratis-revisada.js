@@ -108,8 +108,8 @@ async function main(){
   responsePanel.hidden=true;statusPanel.hidden=false;
   const closure=data?.closure||'';
   if(closure==='pagada'){
-   statusTitle.textContent='Cotización cerrada · Pago verificado';
-   statusDesc.textContent='POLADENT confirmó el pago. Ya no se puede responder ni modificar esta cotización desde este enlace.';
+   statusTitle.textContent='Factura pagada · Cotización cerrada';
+   statusDesc.textContent='POLADENT registró esta venta como pagada y cerrada. Ya no se puede responder ni modificar desde este enlace.';
   }else if(closure==='cancelada'){
    statusTitle.textContent='Cotización cancelada y cerrada';
    statusDesc.textContent='POLADENT cerró esta cotización. Si necesitas otra propuesta, comunícate directamente con la empresa.';
