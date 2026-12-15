@@ -5,6 +5,14 @@ import {parseSummaryFragment} from './quote-cart.js';
 import {codePattern,privateCode,validLines,normalizeVenezuelanPhone,safeString,newQuoteReference,reviewedURL,whatsappURL} from './spark-quote-core.js';
 const app=initializeApp(window.CATALOGO_FIREBASE,'spark-seller-login'),auth=getAuth(app),db=getFirestore(app);
 const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
+// El teléfono se recibe únicamente en el enlace privado enviado por WhatsApp
+// a Poladent. Lo retiramos enseguida de la barra de direcciones.
+const sellerFragment=new URLSearchParams(location.hash.slice(1));
+const incomingPhone=normalizeVenezuelanPhone(sellerFragment.get('telefono'));
+if(sellerFragment.has('telefono')){
+ sellerFragment.delete('telefono');
+ history.replaceState(history.state,'',location.pathname+location.search+'#'+sellerFragment.toString());
+}
 const initialLines=parseSummaryFragment(location.hash);
 let quoteCode=new URLSearchParams(location.hash.slice(1)).get('ref')||'';
 if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode))quoteCode=newQuoteReference();
@@ -12,7 +20,10 @@ let sellerProfile=null,alias=null,quote=null,products=new Map(),pricingEnabled=f
 function showQuote(){
  el('login-card').hidden=true;el('editor').hidden=false;
  el('ref').textContent=quote.code;el('identity').textContent=sellerProfile.name+' · '+sellerProfile.branch+' · '+sellerProfile.code;
- el('phone').value=quote.phone||'';el('note').value=quote.note||'';
+ el('phone').value=quote.phone||incomingPhone||'';
+ el('phone').readOnly=Boolean(incomingPhone&&!quote.phone);
+ el('phone').title=el('phone').readOnly?'Número recibido desde la solicitud del cliente':'Número registrado en esta cotización';
+ el('note').value=quote.note||'';
  el('items').replaceChildren();
  for(const item of quote.items){
   const product=products.get(item.id);
