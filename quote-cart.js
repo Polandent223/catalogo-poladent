@@ -125,8 +125,12 @@ export function cartWhatsAppURL(phone,lines,products,details,summaryLink,financi
   // El fragmento # no se transmite al servidor web; el vendedor lo elimina
   // de la barra de direcciones nada más abrirlo y lo guarda en Firestore privado.
   let sellerLink=singleLink.href;
-  const normalizedPhone=String(details?.phone||'').replace(/[^0-9]/g,'').replace(/^0(?=4(?:12|14|16|24|26)[0-9]{7}$)/,'58');
-  if(/^58(?:412|414|416|424|426)[0-9]{7}$/.test(normalizedPhone)){
+  const normalizedPhone=String(details?.phone||'').replace(/[^0-9]/g,'')
+    .replace(/^0(?=4(?:12|14|16|24|26)[0-9]{7}$)/,'58')
+    .replace(/^(?=4(?:12|14|16|24|26)[0-9]{7}$)/,'58');
+  // Vendedores internacionales también necesitan el teléfono automático.
+  // Validar formato internacional, no restringirlo a números +58.
+  if(/^[1-9][0-9]{7,14}$/.test(normalizedPhone)){
     const vendor=new URL('cotizaciones-gratis-vendedor.html',singleLink);
     const fragment=new URLSearchParams(singleLink.hash.slice(1));
     fragment.set('telefono',normalizedPhone);
