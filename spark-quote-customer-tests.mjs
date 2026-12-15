@@ -30,7 +30,7 @@ assert.ok(customerPage.includes("closure==='pagada'"),'El cliente ve cierre por 
 assert.ok(customerPage.includes("closure==='cancelada'"),'El cliente ve cierre por cancelación.');
 assert.ok(sellerPage.includes("onAuthStateChanged(auth"),'El vendedor debe reutilizar su sesión existente.');
 assert.ok(!sellerHtml.includes('value="pago_pendiente"'),'No mostrar estados antiguos al vendedor.');
-assert.ok(!sellerHtml.includes('id="save-status"'),'No permitir al vendedor cerrar ni pagar.');
+assert.ok(!sellerHtml.includes('id="save-status"'),'No mostrar controles antiguos de estados.');
 assert.ok(adminPage.includes("collection(db,'sparkQuoteResponses')"),'Administrador consulta respuesta registrada.');
 assert.ok(adminPage.includes("Autorizar cancelación"),'Administrador debe validar cancelación.');
 assert.ok(adminPage.includes("Registrar factura pagada"),'Administrador controla el pago.');
@@ -50,8 +50,10 @@ assert.ok(sellerDecisionHtml.includes('id="payment-step"'),'Vendedor ve paso de 
 assert.ok(sellerDecisionHtml.includes('id="payment-report-form"'),'Existe formulario explícito de pago reportado.');
 assert.ok(sellerPage.includes("localStorage.setItem('poladent-contacted-'"),'WhatsApp lleva al siguiente paso local.');
 assert.ok(sellerPage.includes("onSnapshot(doc(db,'sparkQuotePaymentReports'"),'El reporte de pago se recupera en tiempo real.');
-assert.ok(sellerPage.includes("setDoc(doc(db,'sparkQuotePaymentReports'"),'Reportar pago no modifica estado de la factura.');
-assert.ok(adminPage.includes("PAGO REPORTADO POR EL VENDEDOR"),'El administrador ve el reporte.');
+assert.ok(sellerPage.includes("await runTransaction(db,async tx=>"),'Pago y cierre deben registrarse atómicamente.');
+assert.ok(sellerPage.includes("tx.update(responseRef,{closure:'pagada'})"),'Se cierra la respuesta pública del cliente.');
+assert.ok(sellerPage.includes("tx.update(quoteRef,{status:'pagada'"),'El vendedor cierra de forma inmediata la factura tras confirmar el pago.');
+assert.ok(adminPage.includes("PAGO CONFIRMADO Y FACTURA CERRADA POR EL VENDEDOR"),'El administrador ve la venta cerrada.');
 assert.ok(rules.includes('match /sparkQuotePaymentReports/{ref}'),'La seguridad controla reportes de pago.');
-assert.ok(!sellerPage.includes("updateDoc(doc(db,'sparkQuotes',"),'El vendedor no puede cerrar la venta directamente.');
+assert.ok(rules.includes("getAfter(/databases/$(database)/documents/sparkQuotePaymentReports/$(ref))"),'El cierre exige referencia de pago inmutable.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
