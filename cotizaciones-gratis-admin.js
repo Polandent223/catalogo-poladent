@@ -208,10 +208,10 @@ async function listQuotes(){
   card.append(responseLine);
   if(reply?.created_at?.toDate)card.append(textNode('small','Respuesta registrada: '+reply.created_at.toDate().toLocaleString('es-VE')));
   if(payment){
-   const alert=textNode('p','PAGO REPORTADO POR EL VENDEDOR · PENDIENTE DE VERIFICACIÓN: '+payment.payment_reference);
+   const alert=textNode('p',(q.status==='pagada'?'PAGO CONFIRMADO Y FACTURA CERRADA POR EL VENDEDOR: ':'PAGO REGISTRADO POR EL VENDEDOR: ')+payment.payment_reference);
    alert.style.cssText='font-weight:700;color:#165884;background:#e9f5ff;padding:10px;border-radius:8px';
    card.append(alert);
-   if(payment.created_at?.toDate)card.append(textNode('small','Reportado: '+payment.created_at.toDate().toLocaleString('es-VE')));
+   if(payment.created_at?.toDate)card.append(textNode('small','Registrado por '+(payment.seller_code||q.seller_code)+': '+payment.created_at.toDate().toLocaleString('es-VE')));
   }
   if(cancellation){
    const alert=textNode('p','SOLICITUD DEL VENDEDOR PARA CANCELAR: '+cancellation.reason);
