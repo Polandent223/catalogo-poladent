@@ -119,6 +119,7 @@ async function main(){
   const refresh=()=>{
    el('reply-accept').href=customerReplyURL(selector.value,reference,'accept');
    el('reply-decline').href=customerReplyURL(selector.value,reference,'decline');
+   el('reply-change').href=customerReplyURL(selector.value,reference,'change');
   };
   selector.onchange=refresh;refresh();
   panel.hidden=false;
