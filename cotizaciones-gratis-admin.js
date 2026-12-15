@@ -3,6 +3,7 @@ import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOu
 import {getFirestore,doc,getDoc,getDocs,collection,writeBatch,updateDoc,serverTimestamp,runTransaction,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {privateCode,codePattern,safeString,sellerLoginEmail} from './spark-quote-core.js';
 import {splitPrivateNote} from './spark-quote-customer.js';
+import {quoteFollowup,QUOTE_FOLLOWUP_LABELS} from './spark-quote-followup.js';
 import {calculateReviewedQuote} from './spark-quote-pricing.js';
 import {readLivePricing} from './catalog-live-pricing.js';
 import {formatUSD,formatVES} from './catalog-pricing.js';
@@ -12,6 +13,7 @@ let people=[];
 let stopResponses=null;
 let stopCancellationRequests=null;
 let stopPaymentReports=null;
+let stopQuotes=null;
 let ignoreFirstResponseSnapshot=true;
 el('generate-pin').onclick=()=>{
  const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -35,12 +37,18 @@ onAuthStateChanged(auth,async user=>{
  if(stopResponses){stopResponses();stopResponses=null;}
  if(stopCancellationRequests){stopCancellationRequests();stopCancellationRequests=null;}
  if(stopPaymentReports){stopPaymentReports();stopPaymentReports=null;}
+ if(stopQuotes){stopQuotes();stopQuotes=null;}
  el('panel').hidden=true;el('login-panel').hidden=!user;
  if(!user)return;
  try{
   await adminOnly(user);el('login-panel').hidden=true;el('panel').hidden=false;
   await listSellers();await listQuotes();
   ignoreFirstResponseSnapshot=true;
+  let firstQuoteSnapshot=true;
+  stopQuotes=onSnapshot(collection(db,'sparkQuotes'),()=>{
+   if(firstQuoteSnapshot){firstQuoteSnapshot=false;return;}
+   listQuotes().catch(error=>notice('No se pudieron actualizar las nuevas solicitudes: '+error.message));
+  },error=>console.warn('Bandeja de solicitudes en vivo no disponible:',error.code||error.message));
   let firstPaymentSnapshot=true;
   stopPaymentReports=onSnapshot(collection(db,'sparkQuotePaymentReports'),()=>{
    if(firstPaymentSnapshot){firstPaymentSnapshot=false;return;}
@@ -173,7 +181,7 @@ function makeCommercialSheet(q,result){
 async function listQuotes(){
  await adminOnly(auth.currentUser);
  const docs=await getDocs(collection(db,'sparkQuotes'));
- const quotes=docs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.updated_at?.seconds||0)-(a.updated_at?.seconds||0)).slice(0,100);
+ const quotes=docs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.updated_at?.seconds||0)-(a.updated_at?.seconds||0));
  let replies=new Map();
  try{
   const replyRecords=await getDocs(collection(db,'sparkQuoteResponses'));
@@ -189,9 +197,25 @@ async function listQuotes(){
   const records=await getDocs(collection(db,'sparkQuotePaymentReports'));
   payments=new Map(records.docs.map(d=>[d.id,d.data()]));
  }catch(error){console.warn('Reportes de pago pendientes:',error.code||error.message)}
+ const categories={sin_atender:0,sin_seguimiento:0,en_gestion:0,no_continuan:0,cerradas:0};
+ const now=Date.now();
+ const classified=quotes.map(q=>{
+  const bucket=quoteFollowup(q,replies.get(q.code),now);
+  categories[bucket]++;
+  return {...q,followupBucket:bucket};
+ });
+ const countArea=el('quote-followup-counts');countArea.replaceChildren();
+ for(const [key,label] of Object.entries(QUOTE_FOLLOWUP_LABELS)){
+  const counter=textNode('strong',label+': '+categories[key]);
+  counter.style.cssText='display:inline-block;border:1px solid #d7e3ed;border-radius:10px;padding:8px 10px;font-size:13px';
+  countArea.append(counter);
+ }
+ const filter=el('quote-followup-filter').value;
+ const visible=classified.filter(q=>filter==='todas'||q.followupBucket===filter).slice(0,200);
  const area=el('quotes');area.replaceChildren();
- if(!quotes.length){area.append(textNode('p','Todavía no hay cotizaciones guardadas en modo gratuito.'));return;}
- for(const q of quotes){
+ if(!visible.length){area.append(textNode('p',quotes.length?'No hay solicitudes en esta bandeja.':'Todavía no hay cotizaciones guardadas.'));return;}
+ if(classified.length>visible.length&&filter==='todas')area.append(textNode('p','Mostrando 200 solicitudes recientes de '+classified.length+'; los contadores incluyen todas.'));
+ for(const q of visible){
   const card=document.createElement('div');card.className='product';
   const customer=splitPrivateNote(q.note);
   const reply=replies.get(q.code)||null;
@@ -201,6 +225,13 @@ async function listQuotes(){
   card.append(textNode('p','Sede: '+q.branch+' · Contacto: '+(q.phone||'Sin número registrado')));
   const state=q.status==='pagada'?'Factura pagada':q.status==='cancelada'?'Factura cancelada':'Revisada';
   card.append(textNode('p','Vendedor: '+q.seller_code+' · Estado: '+state+' · Revisión: '+q.revision));
+  const followup=textNode('p','Seguimiento: '+QUOTE_FOLLOWUP_LABELS[q.followupBucket]);
+  followup.style.cssText=q.followupBucket==='sin_atender'||q.followupBucket==='sin_seguimiento'
+   ?'font-weight:800;color:#a33323;background:#fff2e8;padding:8px;border-radius:8px'
+   :'font-weight:650;color:#47637b';
+  card.append(followup);
+  if(q.created_at?.toDate)card.append(textNode('small','Recibida: '+q.created_at.toDate().toLocaleString('es-VE')));
+  if(q.updated_at?.toDate)card.append(textNode('small',' · Último movimiento: '+q.updated_at.toDate().toLocaleString('es-VE')));
   const responseText=reply?.choice==='accept'?'Sí, desea comprar':reply?.choice==='decline'?'No desea los productos':reply?.choice==='change'?'Solicitó modificaciones':'Sin respuesta registrada';
   const responseLine=textNode('p','Respuesta del cliente: '+responseText);
   responseLine.style.fontWeight='700';
@@ -301,3 +332,4 @@ async function listQuotes(){
  }
 }
 el('refresh-quotes').onclick=()=>listQuotes().catch(e=>notice(e.message));
+el('quote-followup-filter').onchange=()=>listQuotes().catch(e=>notice(e.message));
