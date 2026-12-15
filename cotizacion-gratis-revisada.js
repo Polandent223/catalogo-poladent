@@ -14,6 +14,12 @@ function put(message){feedback.textContent=message;}
 const reference=params.get('ref')||'';
 const responseToken=params.get('respuesta')||'';
 el('reference').textContent=/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)?'Referencia '+reference:'Resumen sin referencia';
+const sellerLink=el('quote-seller-link');
+if(/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)){
+ const target=new URL('cotizaciones-gratis-vendedor.html',location.href);
+ target.hash=new URLSearchParams({ref:reference}).toString();
+ sellerLink.href=target.href;
+}else sellerLink.hidden=true;
 function parseConfirmedLines(input){
  if(!input||input.length>1650)throw Error('El enlace de revisión está incompleto.');
  const entries=input.split(',');
