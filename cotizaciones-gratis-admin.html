@@ -16,8 +16,20 @@
 </form>
 <p class="help">Para cambiar un PIN, edita al vendedor y escribe uno nuevo. El PIN anterior dejará de autorizar el acceso inmediatamente después de guardar. Un vendedor nuevo necesita PIN.</p>
 <h2>Vendedores registrados</h2><button type="button" class="quiet" id="refresh-sellers">Actualizar vendedores</button><div id="sellers"></div>
-<hr><h2>Cotizaciones</h2><button type="button" class="quiet" id="refresh-quotes">Actualizar cotizaciones</button><div id="quotes"></div>
+<hr><h2>Seguimiento de solicitudes</h2>
+<p class="help">Estas bandejas identifican cotizaciones recibidas que nadie ha revisado y cotizaciones sin seguimiento durante 24 horas. No cierran solicitudes automáticamente.</p>
+<div id="quote-followup-counts" class="meta" aria-live="polite"></div>
+<label>Ver solicitudes<select id="quote-followup-filter">
+<option value="sin_atender">Sin atender</option>
+<option value="sin_seguimiento">Sin seguimiento o abandonadas</option>
+<option value="en_gestion">En gestión / esperando cliente</option>
+<option value="no_continuan">El cliente no continúa</option>
+<option value="cerradas">Pagadas y canceladas</option>
+<option value="todas">Todas las cotizaciones</option>
+</select></label>
+<button type="button" class="quiet" id="refresh-quotes">Actualizar solicitudes</button>
+<div id="quotes"></div>
 <p class="help">Las ventas marcadas como pagadas deben verificarse fuera del sistema antes de registrar su estado. Esta herramienta no es un comprobante fiscal.</p>
 </section><p id="feedback" role="status" aria-live="polite"></p>
 <p class="footer">POLADENT Casa Dental · Operación con cuotas gratuitas de Firebase Spark. Los límites de uso pueden aplicar.</p>
-</main><section id="print-sheet" aria-label="Comprobante comercial para imprimir"></section><script src="config.js"></script><script type="module" src="cotizaciones-gratis-admin.js?v=20261215-cierreinmediato2"></script></body></html>
+</main><section id="print-sheet" aria-label="Comprobante comercial para imprimir"></section><script src="config.js"></script><script type="module" src="cotizaciones-gratis-admin.js?v=20261215-seguimiento1"></script></body></html>
