@@ -15,6 +15,12 @@ let stopCancellationRequests=null;
 let stopPaymentReports=null;
 let stopQuotes=null;
 let ignoreFirstResponseSnapshot=true;
+// Abrir una bandeja específica desde el administrador general sin
+// alterar ninguna cotización ni crear otra sesión.
+const requestedInbox=new URLSearchParams(location.search).get('bandeja');
+if(['sin_atender','sin_seguimiento','en_gestion','no_continuan','cerradas','todas'].includes(requestedInbox)){
+ el('quote-followup-filter').value=requestedInbox;
+}
 el('generate-pin').onclick=()=>{
  const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
  const bytes=new Uint8Array(18);crypto.getRandomValues(bytes);
