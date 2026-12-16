@@ -31,7 +31,7 @@ export function sellerLoginEmail(code){
  const random=new Uint8Array(12);crypto.getRandomValues(random);
  return privateCode(code).toLowerCase()+'-'+[...random].map(x=>x.toString(16).padStart(2,'0')).join('')+'@cuentas.catalogopoladent.com';
 }
-export function reviewedURL(code,items,note,branch='',responseToken=''){
+export function reviewedURL(code,items,note,branch='',responseToken='',customerName='',customerPhone=''){
  const lines=validLines(items);
  const url=new URL('cotizacion-gratis-revisada.html',location.href);
  const params=new URLSearchParams();
@@ -40,6 +40,12 @@ export function reviewedURL(code,items,note,branch='',responseToken=''){
  if(note)params.set('nota',safeString(note,200));
  if(['Valencia','Maracay'].includes(branch))params.set('sede',branch);
  if(/^[a-f0-9]{48}$/.test(responseToken))params.set('respuesta',responseToken);
+ // Enlace personalizado enviado al cliente: sus datos quedan en el fragmento
+ // (no en la ruta ni en Firestore público). No incluirlos en links genéricos.
+ const name=safeString(customerName,80);
+ const phone=normalizeVenezuelanPhone(customerPhone);
+ if(name.length>=2)params.set('cliente',name);
+ if(phone)params.set('telefono',phone);
  url.hash=params.toString();
  return url.href;
 }
