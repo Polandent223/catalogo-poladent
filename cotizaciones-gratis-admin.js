@@ -14,13 +14,13 @@ let stopResponses=null;
 let stopCancellationRequests=null;
 let stopPaymentReports=null;
 let stopQuotes=null;
-let ignoreFirstResponseSnapshot=true;
 let quoteRefreshTimer=null;
+let liveInbox=null;
 function scheduleQuoteRefresh(){
  if(quoteRefreshTimer!==null)clearTimeout(quoteRefreshTimer);
  quoteRefreshTimer=setTimeout(()=>{
   quoteRefreshTimer=null;
-  listQuotes().catch(error=>notice('No se pudieron actualizar las solicitudes: '+error.message));
+  listQuotes(true).catch(error=>notice('No se pudieron actualizar las solicitudes: '+error.message));
  },120);
 }
 // Abrir una bandeja específica desde el administrador general sin
@@ -62,31 +62,32 @@ onAuthStateChanged(auth,async user=>{
  if(stopPaymentReports){stopPaymentReports();stopPaymentReports=null;}
  if(stopQuotes){stopQuotes();stopQuotes=null;}
  if(quoteRefreshTimer!==null){clearTimeout(quoteRefreshTimer);quoteRefreshTimer=null;}
+ liveInbox=null;
  el('panel').hidden=true;el('login-panel').hidden=!user;
  if(!user)return;
  try{
   await adminOnly(user);el('login-panel').hidden=true;el('panel').hidden=false;
   await listSellers();await listQuotes();
-  ignoreFirstResponseSnapshot=true;
-  let firstQuoteSnapshot=true;
-  stopQuotes=onSnapshot(collection(db,'sparkQuotes'),()=>{
-   if(firstQuoteSnapshot){firstQuoteSnapshot=false;return;}
-   scheduleQuoteRefresh();
-  },error=>console.warn('Bandeja de solicitudes en vivo no disponible:',error.code||error.message));
-  let firstPaymentSnapshot=true;
-  stopPaymentReports=onSnapshot(collection(db,'sparkQuotePaymentReports'),()=>{
-   if(firstPaymentSnapshot){firstPaymentSnapshot=false;return;}
-   scheduleQuoteRefresh();
-  },error=>console.warn('Reportes de pago en vivo pendientes:',error.code||error.message));
-  let firstCancellationSnapshot=true;
-  stopCancellationRequests=onSnapshot(collection(db,'sparkQuoteCancellationRequests'),()=>{
-   if(firstCancellationSnapshot){firstCancellationSnapshot=false;return;}
-   scheduleQuoteRefresh();
-  },error=>console.warn('Solicitudes de cancelación en vivo no disponibles:',error.code||error.message));
-  stopResponses=onSnapshot(collection(db,'sparkQuoteResponses'),()=>{
-   if(ignoreFirstResponseSnapshot){ignoreFirstResponseSnapshot=false;return;}
-   scheduleQuoteRefresh();
-  },error=>console.warn('Respuestas en vivo no disponibles:',error.code||error.message));
+  liveInbox={quotes:null,responses:null,cancellations:null,payments:null};
+  // Los cuatro listeners ya reciben los documentos. Reutilizar sus
+  // snapshots evita volver a descargar toda la bandeja por cada cambio.
+  const useSnapshot=(key,snapshot)=>{
+   if(!liveInbox)return;
+   liveInbox[key]=snapshot;
+   if(Object.values(liveInbox).every(Boolean))scheduleQuoteRefresh();
+  };
+  stopQuotes=onSnapshot(collection(db,'sparkQuotes'),
+   snap=>useSnapshot('quotes',snap),
+   error=>console.warn('Solicitudes en vivo:',error.code||error.message));
+  stopPaymentReports=onSnapshot(collection(db,'sparkQuotePaymentReports'),
+   snap=>useSnapshot('payments',snap),
+   error=>console.warn('Pagos en vivo:',error.code||error.message));
+  stopCancellationRequests=onSnapshot(collection(db,'sparkQuoteCancellationRequests'),
+   snap=>useSnapshot('cancellations',snap),
+   error=>console.warn('Cancelaciones en vivo:',error.code||error.message));
+  stopResponses=onSnapshot(collection(db,'sparkQuoteResponses'),
+   snap=>useSnapshot('responses',snap),
+   error=>console.warn('Respuestas en vivo:',error.code||error.message));
  }catch(e){notice(e.message);el('panel').hidden=true;el('login-panel').hidden=false;}
 });
 el('login-form').onsubmit=async event=>{
@@ -202,22 +203,27 @@ function makeCommercialSheet(q,result){
  add('p','Importes referenciales del catálogo público al imprimir, sujetos a confirmación. No constituye factura fiscal ni prueba de pago.');
  if(customer.note)add('p','Observaciones: '+customer.note);
 }
-async function listQuotes(){
- await adminOnly(auth.currentUser);
- // Las cuatro bandejas se consultan en paralelo. Antes una petición tardía
- // demoraba TODAS las demás y cada notificación lanzaba otras cuatro lecturas.
- const [quoteRecords,replyRecords,cancelRecords,paymentRecords]=await Promise.all([
-  getDocs(collection(db,'sparkQuotes')),
-  getDocs(collection(db,'sparkQuoteResponses')).catch(error=>{
-   console.warn('Respuestas no disponibles:',error.code||error.message);return null;
-  }),
-  getDocs(collection(db,'sparkQuoteCancellationRequests')).catch(error=>{
-   console.warn('Solicitudes de cancelación no disponibles:',error.code||error.message);return null;
-  }),
-  getDocs(collection(db,'sparkQuotePaymentReports')).catch(error=>{
-   console.warn('Pagos no disponibles:',error.code||error.message);return null;
-  })
- ]);
+async function listQuotes(fromLive=false){
+ if(!auth.currentUser)throw Error('Sesión de administrador no disponible.');
+ let quoteRecords,replyRecords,cancelRecords,paymentRecords;
+ if(fromLive&&liveInbox&&Object.values(liveInbox).every(Boolean)){
+  ({quotes:quoteRecords,responses:replyRecords,
+    cancellations:cancelRecords,payments:paymentRecords}=liveInbox);
+ }else{
+  await adminOnly(auth.currentUser);
+  [quoteRecords,replyRecords,cancelRecords,paymentRecords]=await Promise.all([
+   getDocs(collection(db,'sparkQuotes')),
+   getDocs(collection(db,'sparkQuoteResponses')).catch(error=>{
+    console.warn('Respuestas no disponibles:',error.code||error.message);return null;
+   }),
+   getDocs(collection(db,'sparkQuoteCancellationRequests')).catch(error=>{
+    console.warn('Solicitudes de cancelación no disponibles:',error.code||error.message);return null;
+   }),
+   getDocs(collection(db,'sparkQuotePaymentReports')).catch(error=>{
+    console.warn('Pagos no disponibles:',error.code||error.message);return null;
+   })
+  ]);
+ }
  const quotes=quoteRecords.docs.map(d=>({id:d.id,...d.data()}))
   .sort((a,b)=>(b.updated_at?.seconds||0)-(a.updated_at?.seconds||0));
  const replies=new Map((replyRecords?.docs||[]).map(d=>[d.id,d.data()]));
@@ -358,4 +364,4 @@ async function listQuotes(){
  }
 }
 el('refresh-quotes').onclick=()=>listQuotes().catch(e=>notice(e.message));
-el('quote-followup-filter').onchange=()=>listQuotes().catch(e=>notice(e.message));
+el('quote-followup-filter').onchange=()=>listQuotes(Boolean(liveInbox&&Object.values(liveInbox).every(Boolean))).catch(e=>notice(e.message));
