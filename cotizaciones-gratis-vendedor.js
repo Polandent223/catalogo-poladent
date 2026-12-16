@@ -17,6 +17,11 @@ const el=id=>document.getElementById(id),notice=x=>el('feedback').textContent=x;
 const sellerFragment=new URLSearchParams(location.hash.slice(1));
 const incomingPhone=normalizeVenezuelanPhone(sellerFragment.get('telefono'));
 const incomingCustomerName=normalizeCustomerName(sellerFragment.get('cliente'));
+if(incomingCustomerName||incomingPhone){
+ el('public-preview-customer').hidden=false;
+ el('public-preview-customer-name').textContent='Nombre: '+(incomingCustomerName||'No indicado');
+ el('public-preview-customer-phone').textContent='WhatsApp: '+(incomingPhone?'+'+incomingPhone:'No indicado');
+}
 if(sellerFragment.has('telefono')||sellerFragment.has('cliente')){
  sellerFragment.delete('telefono');
  sellerFragment.delete('cliente');
