@@ -22,10 +22,19 @@ if(['sin_atender','sin_seguimiento','en_gestion','no_continuan','cerradas','toda
  el('quote-followup-filter').value=requestedInbox;
 }
 el('generate-pin').onclick=()=>{
- const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
- const bytes=new Uint8Array(18);crypto.getRandomValues(bytes);
- el('seller-pin').value=[...bytes].map(x=>chars[x%chars.length]).join('');
- notice('PIN seguro generado. Cópialo y entrégalo al vendedor por un medio privado antes de guardar.');
+ // Firebase Auth exige al menos seis caracteres; generar un PIN
+ // numérico aleatorio de 10 dígitos sin usar Math.random().
+ const digits=[];
+ while(digits.length<10){
+  const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);
+  for(const byte of bytes){
+   if(byte>=250)continue; // evita sesgo de módulo 10
+   digits.push(String(byte%10));
+   if(digits.length===10)break;
+  }
+ }
+ el('seller-pin').value=digits.join('');
+ notice('PIN numérico de 10 dígitos generado. Puedes usar de 6 a 12 dígitos; cópialo y entrégalo en privado.');
 };
 el('copy-pin').onclick=async()=>{
  if(!el('seller-pin').value){notice('Primero escribe o genera un PIN.');return;}
@@ -110,8 +119,8 @@ el('seller-form').onsubmit=async event=>{
     branch=el('seller-branch').value,pin=el('seller-pin').value,active=el('seller-active').checked;
   if(!codePattern.test(code)||name.length<2||!['Valencia','Maracay'].includes(branch))
    throw Error('Revisa nombre, código VEN-001 y sede.');
-  if(pin&&(pin.length<10||pin.length>64||!/[A-Za-z]/.test(pin)||!/\d/.test(pin)))
-   throw Error('El PIN debe tener de 10 a 64 caracteres e incluir letras y números.');
+  if(pin&&!/^\d{6,12}$/.test(pin))
+   throw Error('Escribe un PIN numérico de 6 a 12 dígitos. Firebase no permite contraseñas de solo 4 dígitos.');
   const alias=doc(db,'sparkQuoteCodes',code),old=await getDoc(alias),previous=old.data();
   if(!old.exists()&&!pin)throw Error('El vendedor nuevo necesita un PIN.');
   let uid=previous?.uid,loginEmail=previous?.login_email;
