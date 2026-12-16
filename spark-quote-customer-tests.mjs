@@ -63,7 +63,8 @@ assert.ok(cartSummaryHtml.includes('id="summary-seller"'),'La cotización inicia
 assert.ok(cartSummaryHtml.includes('id="summary-total-usd"'),'El enlace inicial mantiene precios públicos USD.');
 assert.ok(cartSummaryHtml.includes('id="summary-total-ves"'),'El enlace inicial mantiene referencia BCV.');
 assert.ok(publicReviewHtml.includes('id="quote-seller-link"'),'La cotización revisada permite acceso privado al vendedor.');
-assert.ok(customerPage.includes("target.hash=new URLSearchParams({ref:reference})"),'El vendedor abre referencia sin divulgar teléfono ni token.');
+assert.ok(customerPage.includes("const destination=new URLSearchParams({ref:reference})"),'El vendedor abre referencia sin divulgar teléfono ni token.');
+assert.ok(customerPage.includes("destination.set('pedido',publicItems)"),'El vendedor puede ver productos del enlace público antes de entrar.');
 assert.ok(sellerPage.includes("if(initialLines.length){"),'El vendedor solo crea pedidos con líneas reales.');
 assert.ok(sellerPage.includes("const snapshot=await getDoc(target)"),'El vendedor reabre cotizaciones existentes por referencia.');
 assert.ok(sellerPage.includes("refreshCustomerAskLink()"),'El vendedor conserva el enlace de pregunta por WhatsApp al reabrir.');
@@ -89,4 +90,11 @@ assert.ok(numericPinHtml.includes('id="seller-pin" type="password" inputmode="nu
 assert.ok(numericPinJs.includes("if(pin&&!/^\\d{6,12}$/.test(pin))"),'No permitir PIN de 4 dígitos que Firebase rechazaría.');
 assert.ok(numericPinJs.includes("crypto.getRandomValues(bytes)"),'PIN aleatorio no usa Math.random.');
 assert.ok(numericPinJs.includes("if(byte>=250)continue"),'Generación numérica evita sesgo módulo.');
+assert.ok(sellerHtml.includes('id="public-quote-preview"'),'La cotización pública aparece antes del formulario de acceso.');
+assert.ok(sellerHtml.includes('id="login-card" hidden'),'Código y PIN están ocultos hasta pulsar Soy vendedor.');
+assert.ok(sellerHtml.includes('id="show-seller-login"'),'La vista previa ofrece acceso al vendedor autorizado.');
+assert.ok(sellerPage.includes("const previewItems=publicPreviewLines(location.hash)"),'La vista previa utiliza las líneas del enlace.');
+assert.ok(sellerPage.includes("loadPublicSnapshot()"),'La vista previa utiliza el catálogo público.');
+assert.ok(sellerPage.includes("calculateReviewedQuote(previewItems"),'La vista previa calcula precios públicos USD y BCV sin datos privados.');
+assert.ok(!sellerPage.includes("getDoc(doc(db,'sparkQuotes',quoteCode))"),'La vista previa no lee cotizaciones privadas por referencia.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
