@@ -10,11 +10,11 @@
 <label>Nombre del vendedor<input id="seller-name" required maxlength="70" placeholder="Nombre para uso interno"></label>
 <label>Código<input id="seller-code" required maxlength="16" placeholder="VEN-001"></label>
 <label>Sede<select id="seller-branch"><option>Valencia</option><option>Maracay</option></select></label>
-<label>PIN nuevo / contraseña de acceso (10 a 64 caracteres)<input id="seller-pin" type="password" minlength="10" maxlength="64" autocomplete="new-password" placeholder="Combina letras y números"></label><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="quiet" id="generate-pin">Generar PIN seguro</button><button type="button" class="quiet" id="copy-pin">Copiar PIN para entregar en privado</button></div>
+<label>PIN numérico nuevo (6 a 12 dígitos)<input id="seller-pin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="new-password" placeholder="Ej.: 728461" title="Usa de 6 a 12 dígitos numéricos"></label><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="quiet" id="generate-pin">Generar PIN seguro</button><button type="button" class="quiet" id="copy-pin">Copiar PIN para entregar en privado</button></div>
 <label style="display:flex;align-items:center"><input id="seller-active" type="checkbox" checked style="width:auto"> Vendedor activo</label>
 <button type="submit" id="save-seller">Guardar vendedor</button>
 </form>
-<p class="help">Para cambiar un PIN, edita al vendedor y escribe uno nuevo. El PIN anterior dejará de autorizar el acceso inmediatamente después de guardar. Un vendedor nuevo necesita PIN.</p>
+<p class="help">Para cambiar un PIN, edita al vendedor y escribe uno nuevo de 6 a 12 números. Firebase no admite solo 4 dígitos. Los PIN anteriores siguen funcionando mientras no se cambien. El PIN anterior dejará de autorizar el acceso inmediatamente después de guardar. Un vendedor nuevo necesita PIN.</p>
 <h2>Vendedores registrados</h2><button type="button" class="quiet" id="refresh-sellers">Actualizar vendedores</button><div id="sellers"></div>
 <hr><h2>Seguimiento de solicitudes</h2>
 <p class="help">Estas bandejas identifican cotizaciones recibidas que nadie ha revisado y cotizaciones sin seguimiento durante 24 horas. No cierran solicitudes automáticamente.</p>
@@ -32,4 +32,4 @@
 <p class="help">Las ventas marcadas como pagadas deben verificarse fuera del sistema antes de registrar su estado. Esta herramienta no es un comprobante fiscal.</p>
 </section><p id="feedback" role="status" aria-live="polite"></p>
 <p class="footer">POLADENT Casa Dental · Operación con cuotas gratuitas de Firebase Spark. Los límites de uso pueden aplicar.</p>
-</main><section id="print-sheet" aria-label="Comprobante comercial para imprimir"></section><script src="config.js"></script><script type="module" src="cotizaciones-gratis-admin.js?v=20261216-unificado1"></script><script type="module" src="admin-navigation.js?v=20261216-unificado1"></script></body></html>
+</main><section id="print-sheet" aria-label="Comprobante comercial para imprimir"></section><script src="config.js"></script><script type="module" src="cotizaciones-gratis-admin.js?v=20261216-pin-numerico1"></script><script type="module" src="admin-navigation.js?v=20261216-unificado1"></script></body></html>
