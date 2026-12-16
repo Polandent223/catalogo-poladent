@@ -13,6 +13,15 @@ const el=id=>document.getElementById(id);
 function put(message){feedback.textContent=message;}
 const reference=params.get('ref')||'';
 const responseToken=params.get('respuesta')||'';
+// Los datos personales sólo aparecen en el enlace personalizado que envía
+// POLADENT al cliente. Nunca buscar el teléfono en Firestore público.
+const customerName=(params.get('cliente')||'').replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,80);
+const customerPhone=(params.get('telefono')||'').replace(/[^0-9]/g,'').slice(0,15);
+if(customerName.length>=2||/^[1-9][0-9]{7,14}$/.test(customerPhone)){
+ el('customer-identity').hidden=false;
+ el('customer-display-name').textContent='Cliente: '+(customerName||'No indicado');
+ el('customer-display-phone').textContent='WhatsApp: '+(/^[1-9][0-9]{7,14}$/.test(customerPhone)?'+'+customerPhone:'No indicado');
+}
 el('reference').textContent=/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)?'Referencia '+reference:'Resumen sin referencia';
 const sellerLink=el('quote-seller-link');
 if(/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)){
