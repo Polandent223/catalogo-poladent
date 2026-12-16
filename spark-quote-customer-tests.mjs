@@ -76,8 +76,8 @@ const followupHtml=readFileSync('cotizaciones-gratis-admin.html','utf8');
 assert.ok(sellerHtml.includes('No disponible') && sellerPage.includes("missingOption.value='missing'"),
  'Vendedor puede marcar la disponibilidad en su tienda sin borrar productos.');
 assert.ok(sellerPage.includes('item.confirmed=0'),'Marcar no disponible asigna cantidad cero.');
-assert.ok(sellerPage.includes("line.id!==quote.items[index].id||line.requested!==quote.items[index].requested"),
- 'Se preserva el producto y cantidad originalmente solicitados.');
+assert.ok(sellerPage.includes("item.id!==revisedItems[index].id||item.requested!==revisedItems[index].requested"),
+ 'La transacción preserva el producto y cantidad originalmente solicitados.');
 assert.ok(customerPage.includes('NO DISPONIBLE EN ESTA TIENDA'),'El cliente ve el artículo agotado sin eliminarlo.');
 assert.ok(customerPage.includes('No se cobra este artículo'),'Un artículo no disponible no se cobra.');
 assert.ok(followupHtml.includes('id="quote-followup-filter"'),'El administrador puede filtrar las solicitudes sin atender.');
@@ -97,4 +97,21 @@ assert.ok(sellerPage.includes("const previewItems=publicPreviewLines(location.ha
 assert.ok(sellerPage.includes("loadPublicSnapshot()"),'La vista previa utiliza el catálogo público.');
 assert.ok(sellerPage.includes("calculateReviewedQuote(previewItems"),'La vista previa calcula precios públicos USD y BCV sin datos privados.');
 assert.ok(!sellerPage.includes("getDoc(doc(db,'sparkQuotes',quoteCode))"),'La vista previa no lee cotizaciones privadas por referencia.');
+assert.ok(sellerPage.includes("Promise.all(ids.map(id=>getDoc("),
+ 'Los productos del vendedor se consultan en paralelo.');
+assert.ok(sellerPage.includes("getDoc(doc(db,'sparkQuoteCodes',alias.code))")&&
+ sellerPage.includes("const [a,profile]=await Promise.all("),
+ 'Los permisos del vendedor se comprueban con lecturas paralelas.');
+assert.ok(adminPage.includes("const [quoteRecords,replyRecords,cancelRecords,paymentRecords]=await Promise.all("),
+ 'Las bandejas del administrador se cargan en paralelo.');
+assert.ok(adminPage.includes("scheduleQuoteRefresh()"),
+ 'Se agrupan las notificaciones del administrador.');
+assert.ok(sellerPage.includes("localStorage.setItem('poladent-quote-sent-'"),
+ 'El cambio de texto del botón WhatsApp es inmediato y local.');
+assert.ok(sellerHtml.includes('id="public-preview-customer"'),
+ 'El enlace dirigido al vendedor puede mostrar los datos recibidos antes de ingresar.');
+assert.ok(publicReviewHtml.includes('id="customer-identity"'),
+ 'La cotización personalizada muestra nombre y teléfono.');
+assert.ok(sellerCore.includes("params.set('cliente',name)")&&sellerCore.includes("params.set('telefono',phone)"),
+ 'Los datos se adjuntan solo al enlace personalizado del cliente, sin cambiar Firestore.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
