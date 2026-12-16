@@ -2,7 +2,11 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {getFirestore,doc,getDoc,setDoc,runTransaction,serverTimestamp,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {parseSummaryFragment} from './quote-cart.js';
-import {readLivePricing} from './catalog-live-pricing.js';
+import {readLivePricing,applyLivePricing} from './catalog-live-pricing.js';
+import {loadPublicSnapshot} from './catalog-public-snapshot.js';
+import {loadPublicCatalog} from './catalog-public-data.js';
+import {fetchBcvRate,formatVES,formatBcvRate} from './catalog-pricing.js';
+import {calculateReviewedQuote} from './spark-quote-pricing.js';
 import {formatUSD} from './catalog-pricing.js';
 import {normalizeCustomerName,splitPrivateNote,combinePrivateNote} from './spark-quote-customer.js';
 import {codePattern,privateCode,validLines,normalizeVenezuelanPhone,safeString,newQuoteReference,reviewedURL,whatsappURL,newResponseToken} from './spark-quote-core.js';
@@ -24,8 +28,94 @@ if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode))quoteCode=newQuoteReference();
 let sellerProfile=null,alias=null,quote=null,products=new Map(),pricingEnabled=false;
 let stopCustomerReply=null,stopCancellation=null,stopPaymentReport=null,clientChoice=null,clientClosure='',cancellationRequest=null,paymentReport=null;
 const choiceLabels={accept:'Sí, quiere comprar',decline:'No desea los productos',change:'Solicitó modificaciones'};
+// La vista pública contiene solo IDs/cantidades del enlace y datos ya publicados
+// en el catálogo: nunca lee sparkQuotes ni datos personales sin autenticación.
+function publicPreviewLines(fragment){
+ const raw=new URLSearchParams(String(fragment||'').replace(/^#/,'')).get('pedido')||'';
+ if(!raw||raw.length>1650)return [];
+ const parts=raw.split(',');
+ if(parts.length>20)return [];
+ const seen=new Set(),lines=[];
+ for(const part of parts){
+  const found=/^([A-Za-z0-9_-]{1,140})=(0|[1-9][0-9]{0,3})$/.exec(part);
+  if(!found||seen.has(found[1]))return [];
+  seen.add(found[1]);
+  lines.push({id:found[1],quantity:Number(found[2])});
+ }
+ return lines;
+}
+const previewItems=publicPreviewLines(location.hash);
+function previewText(parent,tag,content){
+ const node=document.createElement(tag);
+ node.textContent=content;parent.append(node);return node;
+}
+async function renderPublicPreview(){
+ el('public-preview-reference').textContent='Referencia: '+quoteCode;
+ const area=el('public-preview-items');
+ area.replaceChildren();
+ if(!previewItems.length){
+  el('public-preview-total-usd').textContent='Por consultar';
+  el('public-preview-total-ves').textContent='Por consultar';
+  el('public-preview-status').textContent='Este enlace contiene solo la referencia privada, no el detalle público. Puedes abrir la cotización original con sus productos o entrar como vendedor autorizado para consultarla.';
+  return;
+ }
+ try{
+  let catalog;
+  try{catalog=await loadPublicSnapshot();}
+  catch{catalog=await loadPublicCatalog(window.CATALOGO_FIREBASE);}
+  let verified=false;
+  try{catalog=applyLivePricing(catalog,await readLivePricing(window.CATALOGO_FIREBASE));verified=true;}
+  catch(error){console.warn('Vista pública con última copia publicada:',error.message);}
+  let rate=null;
+  if(catalog.pricingEnabled===true){
+   try{rate=await fetchBcvRate();}catch{}
+  }
+  const result=calculateReviewedQuote(previewItems,catalog.products,catalog.pricingEnabled===true,rate?.usd_ves??null);
+  for(const line of result.lines){
+   const section=document.createElement('section');section.className='product';
+   previewText(section,'h2',line.name);
+   if(line.brand)previewText(section,'small',line.brand);
+   previewText(section,'p',line.quantity>0?'Cantidad solicitada o confirmada: '+line.quantity:'No disponible en esta tienda · Cantidad 0');
+   if(line.quantity>0){
+    const price=document.createElement('div');price.className='total';
+    previewText(price,'span','Precio unitario');
+    previewText(price,'strong',line.unitUSD===null?'Por consultar':formatUSD(line.unitUSD));
+    section.append(price);
+    const subtotal=document.createElement('div');subtotal.className='total';
+    previewText(subtotal,'span','Subtotal');
+    previewText(subtotal,'strong',line.subtotalUSD===null?'Por consultar':formatUSD(line.subtotalUSD));
+    section.append(subtotal);
+   }
+   area.append(section);
+  }
+  el('public-preview-total-usd').textContent=result.complete?formatUSD(result.totalUSD):'Por confirmar';
+  el('public-preview-total-ves').textContent=result.totalVES!==null?formatVES(result.totalVES):'Por confirmar';
+  el('public-preview-rate').textContent=rate
+   ?'Tasa BCV referencial: 1 USD = Bs. '+formatBcvRate(rate.usd_ves)+' · '+rate.effective_date
+   :'Tasa BCV sin verificar; no se muestra conversión sin una tasa válida.';
+  el('public-preview-status').textContent=!catalog.pricingEnabled
+   ?'Los precios públicos están desactivados. El vendedor autorizado debe confirmar los importes.'
+   :!result.complete
+    ?'Uno o más productos carecen de precio público verificable.'
+    :verified?'Precios públicos vigentes al consultar. No constituye factura fiscal ni confirma existencias.'
+     :'Precios referenciales de la última publicación disponible; verificar antes de cobrar.';
+ }catch(error){
+  el('public-preview-status').textContent='No se pudo cargar el detalle público. Comprueba la conexión; puedes ingresar como vendedor autorizado para revisar la cotización.';
+  console.warn('Error en vista previa de cotización:',error.message);
+ }
+}
+el('show-seller-login').onclick=()=>{
+ el('public-quote-preview').hidden=true;
+ el('login-card').hidden=false;
+};
+el('back-to-public-preview').onclick=()=>{
+ el('login-card').hidden=true;
+ el('public-quote-preview').hidden=false;
+};
+renderPublicPreview();
+
 function showQuote(){
- el('login-card').hidden=true;el('editor').hidden=false;
+ el('public-quote-preview').hidden=true;el('login-card').hidden=true;el('editor').hidden=false;
  el('ref').textContent=quote.code;el('identity').textContent=sellerProfile.name+' · '+sellerProfile.branch+' · '+sellerProfile.code;
  el('phone').value=quote.phone||incomingPhone||'';
  el('phone').readOnly=Boolean(incomingPhone&&!quote.phone);
@@ -356,7 +446,7 @@ el('cancel-request-form').onsubmit=async event=>{
 };
 el('logout').onclick=async()=>{
  clearDecisionWatch();await signOut(auth);quote=null;alias=null;sellerProfile=null;
- el('editor').hidden=true;el('login-card').hidden=false;
+ el('editor').hidden=true;el('login-card').hidden=true;el('public-quote-preview').hidden=false;
 };
 async function transact(patch){
  const target=doc(db,'sparkQuotes',quote.code);
