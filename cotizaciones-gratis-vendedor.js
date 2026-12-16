@@ -300,9 +300,12 @@ function refreshCustomerAskLink(){
   Boolean(quote.phone)&&!clientChoice&&!clientClosure&&!cancellationRequest;
  el('sharing').hidden=!ready;
  if(!ready)return;
- const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch,quote.response_token);
+ const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch,quote.response_token,splitPrivateNote(quote.note).name,quote.phone);
  el('preview').href=link;
  el('whatsapp').href=whatsappURL(quote.phone,link,quote.code);
+ el('whatsapp').textContent=localStorage.getItem('poladent-quote-sent-'+quote.code)==='1'
+  ?'Volver a enviar al cliente por WhatsApp · Sí o No'
+  :'Preguntar al cliente por WhatsApp · Sí o No';
 }
 function decisionUI(){
  const panel=el('decision-panel');
@@ -385,6 +388,13 @@ function startDecisionWatch(){
  });
  decisionUI();
 }
+el('whatsapp').addEventListener('click',()=>{
+ if(!quote)return;
+ // Solo registra que el vendedor abrió WhatsApp, no finge que el mensaje fue entregado.
+ localStorage.setItem('poladent-quote-sent-'+quote.code,'1');
+ el('whatsapp').textContent='Volver a enviar al cliente por WhatsApp · Sí o No';
+ notice('WhatsApp abierto con la cotización. La respuesta Sí/No del cliente aparecerá aquí automáticamente cuando la registre.');
+});
 el('continue-whatsapp').addEventListener('click',()=>{
  if(!quote)return;
  localStorage.setItem('poladent-contacted-'+quote.code,'1');
@@ -486,7 +496,7 @@ el('save-form').onsubmit=async event=>{
   await transact({items:validLines(quote.items),phone,note,status:'revisada',response_token});
   showQuote();
   decisionUI();
-  const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch,quote.response_token),send=whatsappURL(phone,link,quote.code);
+  const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch,quote.response_token,splitPrivateNote(quote.note).name,quote.phone),send=whatsappURL(phone,link,quote.code);
   el('preview').href=link;el('whatsapp').href=send;el('sharing').hidden=false;
   notice('Cotización guardada. Pulsa «Preguntar al cliente por WhatsApp» para obtener una respuesta Sí o No.');
  }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false}
