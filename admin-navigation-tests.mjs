@@ -85,4 +85,24 @@ assert.ok(page.includes('La cédula identifica al cliente'),'Identidad separada 
 assert.ok(nav.includes("manager.panels.get('herramientas').append(futurePortal)"),'El módulo no alarga el panel principal.');
 assert.ok(!publicCatalog.includes('id="customer-portal-switch"'),'No aparecerá registro de clientes al público.');
 assert.ok(!publicCatalog.includes('id="customer-signup"'),'No habilitar registro público sin backend seguro.');
+// Administración unificada sin fusionar ni alterar las escrituras.
+const salesAdmin=read('cotizaciones-gratis-admin.html');
+const salesLogic=read('cotizaciones-gratis-admin.js');
+assert.ok(js.includes("['cotizaciones-gratis-admin.html','Ventas y cotizaciones'"),
+ 'La sección de ventas pertenece a la misma navegación general.');
+assert.ok(js.includes("#pricing-workspace,#panel"),'La navegación global se monta también en ventas.');
+assert.ok(salesAdmin.includes('href="admin-navigation.css"'),'Ventas comparte estilo de navegación.');
+assert.ok(salesAdmin.includes('src="admin-navigation.js?v=20261216-unificado1"'),
+ 'Ventas comparte la misma navegación sin cambiar su Firebase Auth.');
+assert.ok(salesAdmin.includes('id="login-form"')&&salesAdmin.includes('id="seller-form"')&&salesAdmin.includes('id="quote-followup-filter"'),
+ 'Se conservan login, vendedores y bandejas originales.');
+assert.ok(page.includes('id="admin-unified-hub"'),'El administrador general muestra un centro de accesos.');
+assert.ok(page.includes('cotizaciones-gratis-admin.html?bandeja=sin_atender'),
+ 'El administrador general enlaza directamente la bandeja sin atender.');
+assert.ok(salesLogic.includes("new URLSearchParams(location.search).get('bandeja')"),
+ 'El administrador comercial puede abrir la bandeja seleccionada.');
+assert.ok(salesLogic.includes("getDoc(doc(db,'catalogAdmins',user.uid))"),
+ 'Se exige conservar autorización de administrador.');
+assert.ok(!js.includes("signInWithEmailAndPassword") && !js.includes("createUserWithEmailAndPassword"),
+ 'La navegación no incorpora autenticación paralela.');
 console.log('POLADENT: navegación, paneles existentes y edición intactos.');
