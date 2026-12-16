@@ -9,6 +9,7 @@ const PATHS=[
   ['contacto.html','WhatsApp','message'],
   ['instagram.html','Instagram','camera'],
   ['estadisticas.html','Estadísticas','chart'],
+  ['cotizaciones-gratis-admin.html','Ventas y cotizaciones','receipt'],
   ['respaldo.html','Respaldos','shield']
 ];
 const page=(location.pathname.split('/').pop()||'admin.html').toLowerCase();
@@ -259,7 +260,7 @@ function stickyShortForm(workspace,id){
   bar.append(submit);
 }
 function init(){
-  const workspace=$('#workspace,#brand-workspace,#contact-workspace,#instagram-workspace,#welcome-admin-workspace,#design-workspace,#analytics-workspace,#backup-workspace,#pricing-workspace');
+  const workspace=$('#workspace,#brand-workspace,#contact-workspace,#instagram-workspace,#welcome-admin-workspace,#design-workspace,#analytics-workspace,#backup-workspace,#pricing-workspace,#panel');
   if(!workspace||workspace.dataset.uxMounted)return;
   workspace.dataset.uxMounted='1';
   globalNavigation(workspace);
