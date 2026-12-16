@@ -97,11 +97,10 @@ el('logout').onclick=()=>signOut(auth);
 async function listSellers(){
  await adminOnly(auth.currentUser);
  const records=await getDocs(collection(db,'sparkQuoteCodes'));
- people=[];
- for(const d of records.docs){
+ people=await Promise.all(records.docs.map(async d=>{
   const a=d.data(),p=await getDoc(doc(db,'sparkQuoteSellers',a.uid));
-  people.push({code:d.id,uid:a.uid,name:p.data()?.name||d.id,branch:p.data()?.branch||a.branch,active:p.data()?.active===true});
- }
+  return {code:d.id,uid:a.uid,name:p.data()?.name||d.id,branch:p.data()?.branch||a.branch,active:p.data()?.active===true};
+ }));
  people.sort((a,b)=>a.code.localeCompare(b.code));
  const area=el('sellers');area.replaceChildren();
  if(!people.length){area.append(textNode('p','No hay vendedores registrados.'));return;}
