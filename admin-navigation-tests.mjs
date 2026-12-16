@@ -15,7 +15,7 @@ const pages=[
 for(const [page,...ids] of pages){
   const html=read(page);
   assert.ok(html.includes('href="admin-navigation.css"'),page+' enlaza estilos');
-  assert.ok(html.includes('src="admin-navigation.js"'),page+' enlaza navegación');
+  assert.ok(html.includes('src="admin-navigation.js?v=20261216-unificado1"'),page+' enlaza navegación actualizada');
   for(const id of ids)assert.ok(html.includes('id="'+id+'"'),page+' conserva '+id);
 }
 assert.ok(js.includes("['admin.html','Productos'"));
