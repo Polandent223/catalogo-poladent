@@ -17,7 +17,12 @@ el('reference').textContent=/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)?'Refere
 const sellerLink=el('quote-seller-link');
 if(/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)){
  const target=new URL('cotizaciones-gratis-vendedor.html',location.href);
- target.hash=new URLSearchParams({ref:reference}).toString();
+ // Sólo referencia y líneas ya visibles públicamente. Nunca transmitir
+ // token de respuesta, teléfono ni notas privadas al enlace de vendedor.
+ const publicItems=params.get('pedido')||'';
+ const destination=new URLSearchParams({ref:reference});
+ if(publicItems&&publicItems.length<=1650)destination.set('pedido',publicItems);
+ target.hash=destination.toString();
  sellerLink.href=target.href;
 }else sellerLink.hidden=true;
 function parseConfirmedLines(input){
