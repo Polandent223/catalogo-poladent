@@ -15,6 +15,14 @@ let stopCancellationRequests=null;
 let stopPaymentReports=null;
 let stopQuotes=null;
 let ignoreFirstResponseSnapshot=true;
+let quoteRefreshTimer=null;
+function scheduleQuoteRefresh(){
+ if(quoteRefreshTimer!==null)clearTimeout(quoteRefreshTimer);
+ quoteRefreshTimer=setTimeout(()=>{
+  quoteRefreshTimer=null;
+  listQuotes().catch(error=>notice('No se pudieron actualizar las solicitudes: '+error.message));
+ },120);
+}
 // Abrir una bandeja específica desde el administrador general sin
 // alterar ninguna cotización ni crear otra sesión.
 const requestedInbox=new URLSearchParams(location.search).get('bandeja');
@@ -53,6 +61,7 @@ onAuthStateChanged(auth,async user=>{
  if(stopCancellationRequests){stopCancellationRequests();stopCancellationRequests=null;}
  if(stopPaymentReports){stopPaymentReports();stopPaymentReports=null;}
  if(stopQuotes){stopQuotes();stopQuotes=null;}
+ if(quoteRefreshTimer!==null){clearTimeout(quoteRefreshTimer);quoteRefreshTimer=null;}
  el('panel').hidden=true;el('login-panel').hidden=!user;
  if(!user)return;
  try{
@@ -62,21 +71,21 @@ onAuthStateChanged(auth,async user=>{
   let firstQuoteSnapshot=true;
   stopQuotes=onSnapshot(collection(db,'sparkQuotes'),()=>{
    if(firstQuoteSnapshot){firstQuoteSnapshot=false;return;}
-   listQuotes().catch(error=>notice('No se pudieron actualizar las nuevas solicitudes: '+error.message));
+   scheduleQuoteRefresh();
   },error=>console.warn('Bandeja de solicitudes en vivo no disponible:',error.code||error.message));
   let firstPaymentSnapshot=true;
   stopPaymentReports=onSnapshot(collection(db,'sparkQuotePaymentReports'),()=>{
    if(firstPaymentSnapshot){firstPaymentSnapshot=false;return;}
-   listQuotes().catch(error=>notice('No se pudieron actualizar los pagos reportados: '+error.message));
+   scheduleQuoteRefresh();
   },error=>console.warn('Reportes de pago en vivo pendientes:',error.code||error.message));
   let firstCancellationSnapshot=true;
   stopCancellationRequests=onSnapshot(collection(db,'sparkQuoteCancellationRequests'),()=>{
    if(firstCancellationSnapshot){firstCancellationSnapshot=false;return;}
-   listQuotes().catch(error=>notice('No se pudieron actualizar las cancelaciones: '+error.message));
+   scheduleQuoteRefresh();
   },error=>console.warn('Solicitudes de cancelación en vivo no disponibles:',error.code||error.message));
   stopResponses=onSnapshot(collection(db,'sparkQuoteResponses'),()=>{
    if(ignoreFirstResponseSnapshot){ignoreFirstResponseSnapshot=false;return;}
-   listQuotes().catch(error=>notice('No se pudieron actualizar las respuestas: '+error.message));
+   scheduleQuoteRefresh();
   },error=>console.warn('Respuestas en vivo no disponibles:',error.code||error.message));
  }catch(e){notice(e.message);el('panel').hidden=true;el('login-panel').hidden=false;}
 });
@@ -195,23 +204,25 @@ function makeCommercialSheet(q,result){
 }
 async function listQuotes(){
  await adminOnly(auth.currentUser);
- const docs=await getDocs(collection(db,'sparkQuotes'));
- const quotes=docs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.updated_at?.seconds||0)-(a.updated_at?.seconds||0));
- let replies=new Map();
- try{
-  const replyRecords=await getDocs(collection(db,'sparkQuoteResponses'));
-  replies=new Map(replyRecords.docs.map(d=>[d.id,d.data()]));
- }catch(error){console.warn('Registro de respuestas aún no activado:',error.code||error.message);}
- let cancellations=new Map();
- try{
-  const requests=await getDocs(collection(db,'sparkQuoteCancellationRequests'));
-  cancellations=new Map(requests.docs.map(d=>[d.id,d.data()]));
- }catch(error){console.warn('Solicitudes de cancelación pendientes:',error.code||error.message)}
- let payments=new Map();
- try{
-  const records=await getDocs(collection(db,'sparkQuotePaymentReports'));
-  payments=new Map(records.docs.map(d=>[d.id,d.data()]));
- }catch(error){console.warn('Reportes de pago pendientes:',error.code||error.message)}
+ // Las cuatro bandejas se consultan en paralelo. Antes una petición tardía
+ // demoraba TODAS las demás y cada notificación lanzaba otras cuatro lecturas.
+ const [quoteRecords,replyRecords,cancelRecords,paymentRecords]=await Promise.all([
+  getDocs(collection(db,'sparkQuotes')),
+  getDocs(collection(db,'sparkQuoteResponses')).catch(error=>{
+   console.warn('Respuestas no disponibles:',error.code||error.message);return null;
+  }),
+  getDocs(collection(db,'sparkQuoteCancellationRequests')).catch(error=>{
+   console.warn('Solicitudes de cancelación no disponibles:',error.code||error.message);return null;
+  }),
+  getDocs(collection(db,'sparkQuotePaymentReports')).catch(error=>{
+   console.warn('Pagos no disponibles:',error.code||error.message);return null;
+  })
+ ]);
+ const quotes=quoteRecords.docs.map(d=>({id:d.id,...d.data()}))
+  .sort((a,b)=>(b.updated_at?.seconds||0)-(a.updated_at?.seconds||0));
+ const replies=new Map((replyRecords?.docs||[]).map(d=>[d.id,d.data()]));
+ const cancellations=new Map((cancelRecords?.docs||[]).map(d=>[d.id,d.data()]));
+ const payments=new Map((paymentRecords?.docs||[]).map(d=>[d.id,d.data()]));
  const categories={sin_atender:0,sin_seguimiento:0,en_gestion:0,no_continuan:0,cerradas:0};
  const now=Date.now();
  const classified=quotes.map(q=>{
