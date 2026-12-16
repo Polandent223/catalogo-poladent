@@ -211,34 +211,40 @@ function updateTotal(){
  el('total').textContent=ok?(total/100).toLocaleString('es-VE',{style:'currency',currency:'USD'}):'Por confirmar';
 }
 async function fetchProducts(items){
- products=new Map();
- const contacts=await getDoc(doc(db,'catalogPublic','_catalog_contacts')).catch(()=>null);
+ const ids=[...new Set(items.map(x=>x.id))];
+ // Leer en paralelo: antes cada artículo esperaba al anterior.
+ const [contacts,live,entries]=await Promise.all([
+  getDoc(doc(db,'catalogPublic','_catalog_contacts')).catch(()=>null),
+  readLivePricing(window.CATALOGO_FIREBASE).catch(error=>{
+   console.warn('Usando última publicación pública disponible:',error.message);return null;
+  }),
+  Promise.all(ids.map(id=>getDoc(doc(db,'catalogPublic',id)).then(snap=>[id,snap]).catch(error=>{
+   console.warn('Producto no disponible:',id,error.message);return [id,null];
+  })))
+ ]);
  const setting=contacts?.data()||{};
- pricingEnabled=setting.pricing?.enabled===true || setting.show_prices===true || setting.prices_enabled===true;
- let live=null;
- try{live=await readLivePricing(window.CATALOGO_FIREBASE);}catch(error){
-  console.warn('Usando última publicación pública disponible:',error.message);
- }
+ pricingEnabled=setting.pricing?.enabled===true||setting.show_prices===true||setting.prices_enabled===true;
  if(live?.enabled===false)pricingEnabled=false;
  if(live?.enabled===true&&live.indexed)pricingEnabled=true;
- for(const item of items){
-  const snap=await getDoc(doc(db,'catalogPublic',item.id));
-  if(snap.exists()&&['available','sold_out'].includes(snap.data().status)){
-   const data={...snap.data()};
-   if(live?.enabled===false)delete data.price_usd;
-   else if(live?.enabled===true&&live.indexed){
-    if(Object.prototype.hasOwnProperty.call(live.prices,item.id))data.price_usd=live.prices[item.id];
-    else delete data.price_usd;
-   }
-   products.set(item.id,data);
+ products=new Map();
+ for(const [id,snap] of entries){
+  if(!snap?.exists()||!['available','sold_out'].includes(snap.data().status))continue;
+  const data={...snap.data()};
+  if(live?.enabled===false)delete data.price_usd;
+  else if(live?.enabled===true&&live.indexed){
+   if(Object.prototype.hasOwnProperty.call(live.prices,id))data.price_usd=live.prices[id];
+   else delete data.price_usd;
   }
+  products.set(id,data);
  }
 }
 async function validateSeller(){
  const user=auth.currentUser;
  if(!user||!alias)throw Error('Tu sesión no está autorizada.');
- const a=await getDoc(doc(db,'sparkQuoteCodes',alias.code));
- const profile=await getDoc(doc(db,'sparkQuoteSellers',user.uid));
+ const [a,profile]=await Promise.all([
+  getDoc(doc(db,'sparkQuoteCodes',alias.code)),
+  getDoc(doc(db,'sparkQuoteSellers',user.uid))
+ ]);
  if(!profile.exists()||!a.exists()||a.data().uid!==user.uid||profile.data().active!==true)
   throw Error('Cuenta no autorizada o desactivada por el administrador.');
  sellerProfile=profile.data();return user.uid;
@@ -271,7 +277,8 @@ async function openQuote(){
  if(snapshot.data()?.seller_uid!==uid)
    throw Error('Esta cotización está asignada a otro vendedor. Pide al administrador que la reasigne.');
  quote={...snapshot.data(),items:validLines(snapshot.data().items)};
- await fetchProducts(quote.items);showQuote();startDecisionWatch();
+ if(products.size===0||quote.items.some(x=>!products.has(x.id)))await fetchProducts(quote.items);
+ showQuote();startDecisionWatch();
 }
 
 el('login-form').onsubmit=async event=>{
@@ -456,6 +463,10 @@ async function transact(patch){
   if(!old||old.seller_uid!==uid)throw Error('Otro vendedor tiene asignada esta cotización.');
   if(['pagada','entregada','cancelada'].includes(old.status))throw Error('La venta ya está cerrada.');
   if(old.revision!==quote.revision)throw Error('La cotización cambió. Recarga el enlace antes de seguir.');
+  const originalItems=validLines(old.items),revisedItems=validLines(patch.items);
+  if(originalItems.length!==revisedItems.length||
+   originalItems.some((item,index)=>item.id!==revisedItems[index].id||item.requested!==revisedItems[index].requested))
+   throw Error('No puedes eliminar productos ni cambiar las cantidades originalmente solicitadas.');
   const result={...patch,revision:old.revision+1,updated_at:serverTimestamp()};
   transaction.update(target,result);
   return {...old,...result};
@@ -469,14 +480,8 @@ el('save-form').onsubmit=async event=>{
   const phone=normalizeVenezuelanPhone(el('phone').value);
   const note=combinePrivateNote(el('customer-name').value,safeString(el('note').value,300));
   if(!phone)throw Error('Escribe un número de WhatsApp válido.');
-  // Conservar inalterables los IDs y cantidades solicitadas: el vendedor
-  // únicamente confirma 0..solicitadas según sus existencias locales.
-  const original=await getDoc(doc(db,'sparkQuotes',quote.code));
-  if(!original.exists())throw Error('No se pudo recuperar la solicitud original.');
-  const originalItems=validLines(original.data().items);
-  if(originalItems.length!==quote.items.length||
-   originalItems.some((line,index)=>line.id!==quote.items[index].id||line.requested!==quote.items[index].requested))
-   throw Error('Los productos originales no pueden eliminarse ni sustituirse.');
+  // La transacción confirma que los IDs y cantidades solicitadas
+  // originales siguen intactos. Nunca elimina productos.
   const response_token=quote.response_token||newResponseToken();
   await transact({items:validLines(quote.items),phone,note,status:'revisada',response_token});
   showQuote();
