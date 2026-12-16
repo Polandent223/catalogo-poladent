@@ -82,4 +82,11 @@ assert.ok(customerPage.includes('No se cobra este artículo'),'Un artículo no d
 assert.ok(followupHtml.includes('id="quote-followup-filter"'),'El administrador puede filtrar las solicitudes sin atender.');
 assert.ok(followupHtml.includes('Sin seguimiento o abandonadas'),'El administrador ve las solicitudes olvidadas.');
 assert.ok(adminPage.includes('quoteFollowup(q,replies.get(q.code),now)'),'El seguimiento se clasifica sin cambiar el estado de venta.');
+assert.ok(sellerHtml.includes('id="pin"'),'Acceso de vendedores existente sin cambios.');
+const numericPinHtml=readFileSync('cotizaciones-gratis-admin.html','utf8');
+const numericPinJs=readFileSync('cotizaciones-gratis-admin.js','utf8');
+assert.ok(numericPinHtml.includes('id="seller-pin" type="password" inputmode="numeric" pattern="[0-9]{6,12}"'),'Crear vendedor requiere PIN numérico Firebase compatible.');
+assert.ok(numericPinJs.includes("if(pin&&!/^\\d{6,12}$/.test(pin))"),'No permitir PIN de 4 dígitos que Firebase rechazaría.');
+assert.ok(numericPinJs.includes("crypto.getRandomValues(bytes)"),'PIN aleatorio no usa Math.random.');
+assert.ok(numericPinJs.includes("if(byte>=250)continue"),'Generación numérica evita sesgo módulo.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
