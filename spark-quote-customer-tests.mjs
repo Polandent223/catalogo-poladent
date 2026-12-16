@@ -102,8 +102,12 @@ assert.ok(sellerPage.includes("Promise.all(ids.map(id=>getDoc("),
 assert.ok(sellerPage.includes("getDoc(doc(db,'sparkQuoteCodes',alias.code))")&&
  sellerPage.includes("const [a,profile]=await Promise.all("),
  'Los permisos del vendedor se comprueban con lecturas paralelas.');
-assert.ok(adminPage.includes("const [quoteRecords,replyRecords,cancelRecords,paymentRecords]=await Promise.all("),
+assert.ok(adminPage.includes("[quoteRecords,replyRecords,cancelRecords,paymentRecords]=await Promise.all("),
  'Las bandejas del administrador se cargan en paralelo.');
+assert.ok(adminPage.includes("if(fromLive&&liveInbox&&Object.values(liveInbox).every(Boolean))"),
+ 'Las actualizaciones del administrador reutilizan snapshots sin consultas repetidas.');
+assert.ok(adminPage.includes("liveInbox[key]=snapshot"),
+ 'Los cambios de las solicitudes se reflejan usando datos recibidos en vivo.');
 assert.ok(adminPage.includes("scheduleQuoteRefresh()"),
  'Se agrupan las notificaciones del administrador.');
 assert.ok(sellerPage.includes("localStorage.setItem('poladent-quote-sent-'"),
