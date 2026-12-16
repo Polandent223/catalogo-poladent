@@ -1,9 +1,21 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>POLADENT · Cotizaciones para vendedores · Spark</title><link rel="stylesheet" href="cotizaciones-vendedor.css"></head>
 <body><header><a href="./">POLADENT <small>CASA DENTAL</small></a><span>Vendedor · Modo Spark</span></header>
 <main>
-<section class="card" id="login-card">
+<section class="card" id="public-quote-preview">
+<p class="eyebrow">Vista de cotización · Sin iniciar sesión</p>
+<h1>Cotización POLADENT Casa Dental</h1>
+<p id="public-preview-reference" class="help">Preparando los productos…</p>
+<p class="notice">Puedes revisar productos, cantidades y precios publicados antes de ingresar. El código del vendedor se solicita solamente para modificar existencias, enviar la contraoferta o registrar pagos.</p>
+<div id="public-preview-items" aria-live="polite"></div>
+<div class="total"><span>Total referencial USD</span><strong id="public-preview-total-usd">Consultando…</strong></div>
+<div class="total"><span>Equivalente Bs (BCV referencial)</span><strong id="public-preview-total-ves">Consultando…</strong></div>
+<p id="public-preview-rate" class="help"></p>
+<p id="public-preview-status" class="help" role="status">Cargando cotización pública…</p>
+<button type="button" id="show-seller-login">Soy vendedor · Modificar cotización</button>
+</section>
+<section class="card" id="login-card" hidden>
 <p class="eyebrow">Acceso personal y seguro</p><h1>Revisar cotización</h1>
-<p>Abre el enlace de pedido que recibiste por WhatsApp. Ingresa con el código y PIN asignados por el administrador.</p>
+<p>Ya puedes consultar la cotización sin código. Ingresa con tu código y PIN solamente para modificar existencias, enviar al cliente la revisión o finalizar una venta.</p><button class="quiet" type="button" id="back-to-public-preview">Volver a ver la cotización</button>
 <form id="login-form">
 <label>Código del vendedor<input id="code" placeholder="VEN-001" maxlength="16" required autocomplete="username"></label>
 <label>PIN privado<input id="pin" type="password" required autocomplete="current-password"></label>
@@ -54,4 +66,4 @@
  <p id="cancel-request-status" class="help" hidden></p>
 </section><p id="feedback" role="status" aria-live="polite"></p>
 <p class="footer">POLADENT Casa Dental · Valencia y Maracay · Prueba Spark</p>
-</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-vendedor.js?v=20261215-disponibilidad2"></script></body></html>
+</main><script src="config.js"></script><script type="module" src="cotizaciones-gratis-vendedor.js?v=20261216-previo1"></script></body></html>
