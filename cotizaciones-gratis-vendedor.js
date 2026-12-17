@@ -389,7 +389,7 @@ el('quick-send').addEventListener('click',event=>{
  }
  // Abrió WhatsApp; no se presume que el mensaje se entregó.
  localStorage.setItem('poladent-quote-sent-'+quote.code,'1');
- quickFlowUI();
+ decisionUI();
 });
 el('quick-continue').addEventListener('click',event=>{
  if(!quote||!el('quick-continue').href.startsWith('https://wa.me/')){
@@ -401,7 +401,7 @@ el('quick-continue').addEventListener('click',event=>{
 function decisionUI(){
  const panel=el('decision-panel');
  if(!quote){panel.hidden=true;return;}
- panel.hidden=false;
+ panel.hidden=quote.status==='en_revision'&&!clientChoice;
  const closed=['pagada','cancelada','entregada'].includes(quote.status)||Boolean(clientClosure);
  el('quote-state').value=quote.status==='pagada'?'Factura pagada':quote.status==='cancelada'?'Factura cancelada':'Revisada';
  const choice=clientChoice?.choice||'';
