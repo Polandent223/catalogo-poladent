@@ -312,6 +312,81 @@ function refreshCustomerAskLink(){
   ?'Volver a enviar al cliente por WhatsApp · Sí o No'
   :'Preguntar al cliente por WhatsApp · Sí o No';
 }
+// Un único paso principal visible; las acciones originales quedan operativas
+// para no alterar pagos, permisos, WhatsApp ni cancelaciones.
+function quickFlowUI(){
+ if(!quote)return;
+ const closed=['pagada','cancelada','entregada'].includes(quote.status)||Boolean(clientClosure);
+ const choice=clientChoice?.choice||'';
+ const contacted=localStorage.getItem('poladent-contacted-'+quote.code)==='1';
+ const alreadySent=localStorage.getItem('poladent-quote-sent-'+quote.code)==='1';
+ const saved=quote.status==='revisada';
+ let step=1,heading='',description='',mode='none';
+ if(closed){
+  step=4;heading=quote.status==='pagada'||clientClosure==='pagada'?'Factura pagada y cerrada':'Cotización cerrada';
+  description='No hay más acciones comerciales pendientes en esta cotización.';
+ }else if(choice==='accept'){
+  step=4;heading=contacted?'Cliente atendido · Registrar pago':'El cliente aceptó · Continúa por WhatsApp';
+  description=contacted?'Cuando el pago se haya recibido y comprobado, introduce la referencia en el formulario siguiente.':
+   'Pulsa para continuar la atención. Después podrás registrar el pago recibido.';
+  if(!contacted)mode='continue';
+ }else if(choice==='decline'){
+  step=3;heading='El cliente no desea continuar';description='Respuesta registrada. Si corresponde, solicita al administrador la cancelación en Más opciones.';
+ }else if(choice==='change'){
+  step=3;heading='El cliente solicita cambios';description='El administrador puede revisar esta solicitud para coordinar una nueva propuesta.';
+ }else if(saved){
+  step=alreadySent?3:2;
+  heading=alreadySent?'Cotización preparada · Esperando respuesta':'Cotización guardada · Envíala al cliente';
+  description=alreadySent?'Puedes reenviar el enlace si el cliente no lo ha recibido. Su respuesta Sí o No aparecerá automáticamente.':
+   'Pulsa una sola vez para abrir WhatsApp con el mensaje y la cotización actualizada.';
+  mode='send';
+ }else{
+  heading='Revisa las existencias';description='Marca Disponible o No disponible. Verifica nombre y WhatsApp, y guarda para preparar el envío.';
+  mode='save';
+ }
+ el('quick-stage').textContent='Paso '+step+' de 4 · Venta rápida';
+ el('quick-title').textContent=heading;
+ el('quick-description').textContent=description;
+ for(let n=1;n<=4;n++){
+  const indicator=el('quick-step-'+n);
+  indicator.setAttribute('aria-current',n===step?'step':'false');
+ }
+ const save=el('quick-save'),send=el('quick-send'),cont=el('quick-continue');
+ save.hidden=mode!=='save';
+ save.disabled=Boolean(el('save').disabled);
+ send.hidden=mode!=='send';
+ cont.hidden=mode!=='continue';
+ if(mode==='send'){
+  send.href=el('whatsapp').href||'';
+  send.textContent=alreadySent?'Reenviar cotización por WhatsApp':'Enviar cotización por WhatsApp';
+  if(!send.href||!send.href.startsWith('https://wa.me/')){
+   send.hidden=true;
+   el('quick-description').textContent='Comprueba nombre, teléfono y cantidades. Guarda de nuevo la cotización para generar el enlace.';
+   save.hidden=false;
+  }
+ }
+ if(mode==='continue')cont.href=el('continue-whatsapp').href||'';
+ el('quick-confirmation').textContent=closed?'Pedido finalizado.':alreadySent&&!choice?'Esperando respuesta del cliente.':'';
+}
+el('quick-save').onclick=()=>{
+ if(!quote||el('save').disabled)return;
+ el('save-form').requestSubmit(el('save'));
+};
+el('quick-send').addEventListener('click',event=>{
+ if(!quote||!el('quick-send').href.startsWith('https://wa.me/')){
+  event.preventDefault();return;
+ }
+ // Abrió WhatsApp; no se presume que el mensaje se entregó.
+ localStorage.setItem('poladent-quote-sent-'+quote.code,'1');
+ quickFlowUI();
+});
+el('quick-continue').addEventListener('click',event=>{
+ if(!quote||!el('quick-continue').href.startsWith('https://wa.me/')){
+  event.preventDefault();return;
+ }
+ localStorage.setItem('poladent-contacted-'+quote.code,'1');
+ decisionUI();
+});
 function decisionUI(){
  const panel=el('decision-panel');
  if(!quote){panel.hidden=true;return;}
@@ -356,6 +431,7 @@ function decisionUI(){
  for(const control of el('items').querySelectorAll('button,select'))control.disabled=disabled;
  refreshCustomerAskLink();
  if(closed)el('sharing').hidden=true;
+ quickFlowUI();
 }
 function clearDecisionWatch(){
  if(stopCustomerReply){stopCustomerReply();stopCustomerReply=null;}
@@ -491,6 +567,8 @@ async function transact(patch){
 }
 el('save-form').onsubmit=async event=>{
  event.preventDefault();const button=el('save');button.disabled=true;
+ el('quick-save').disabled=true;
+ el('quick-title').textContent='Guardando cotización…';
  try{
   const phone=normalizeVenezuelanPhone(el('phone').value);
   const note=combinePrivateNote(el('customer-name').value,safeString(el('note').value,300));
@@ -503,8 +581,9 @@ el('save-form').onsubmit=async event=>{
   decisionUI();
   const link=reviewedURL(quote.code,quote.items,splitPrivateNote(quote.note).note,sellerProfile.branch,quote.response_token,splitPrivateNote(quote.note).name,quote.phone),send=whatsappURL(phone,link,quote.code);
   el('preview').href=link;el('whatsapp').href=send;el('sharing').hidden=false;
+  quickFlowUI();
   notice('Cotización guardada. Pulsa «Preguntar al cliente por WhatsApp» para obtener una respuesta Sí o No.');
- }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false}
+ }catch(e){notice('No se pudo guardar: '+e.message)}finally{button.disabled=false;quickFlowUI();}
 };
 if(!initialLines.length&&!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(new URLSearchParams(location.hash.slice(1)).get('ref')||'')){
  notice('Abre una cotización desde el catálogo o utiliza un enlace con referencia válida.');
