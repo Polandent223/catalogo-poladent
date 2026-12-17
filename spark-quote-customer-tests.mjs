@@ -59,7 +59,7 @@ assert.ok(rules.includes("getAfter(/databases/$(database)/documents/sparkQuotePa
 const publicReviewHtml=readFileSync('cotizacion-gratis-revisada.html','utf8');
 const cartSummaryHtml=readFileSync('solicitud.html','utf8');
 const sellerCore=readFileSync('spark-quote-core.js','utf8');
-assert.ok(cartSummaryHtml.includes('id="summary-seller"'),'La cotización inicial mantiene Soy vendedor.');
+assert.ok(!cartSummaryHtml.includes('summary-seller')&&!cartSummaryHtml.includes('Soy vendedor'),'La cotización inicial del cliente no debe mostrar controles de vendedor.');
 assert.ok(cartSummaryHtml.includes('id="summary-total-usd"'),'El enlace inicial mantiene precios públicos USD.');
 assert.ok(cartSummaryHtml.includes('id="summary-total-ves"'),'El enlace inicial mantiene referencia BCV.');
 assert.ok(!publicReviewHtml.includes('quote-seller-link')&&!publicReviewHtml.includes('Soy vendedor'),'La cotización del cliente no debe mostrar acceso de vendedor.');
