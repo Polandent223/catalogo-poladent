@@ -23,17 +23,6 @@ if(customerName.length>=2||/^[1-9][0-9]{7,14}$/.test(customerPhone)){
  el('customer-display-phone').textContent='WhatsApp: '+(/^[1-9][0-9]{7,14}$/.test(customerPhone)?'+'+customerPhone:'No indicado');
 }
 el('reference').textContent=/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)?'Referencia '+reference:'Resumen sin referencia';
-const sellerLink=el('quote-seller-link');
-if(/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(reference)){
- const target=new URL('cotizaciones-gratis-vendedor.html',location.href);
- // Sólo referencia y líneas ya visibles públicamente. Nunca transmitir
- // token de respuesta, teléfono ni notas privadas al enlace de vendedor.
- const publicItems=params.get('pedido')||'';
- const destination=new URLSearchParams({ref:reference});
- if(publicItems&&publicItems.length<=1650)destination.set('pedido',publicItems);
- target.hash=destination.toString();
- sellerLink.href=target.href;
-}else sellerLink.hidden=true;
 function parseConfirmedLines(input){
  if(!input||input.length>1650)throw Error('El enlace de revisión está incompleto.');
  const entries=input.split(',');
