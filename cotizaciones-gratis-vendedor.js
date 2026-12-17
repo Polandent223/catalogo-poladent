@@ -31,6 +31,7 @@ const initialLines=parseSummaryFragment(location.hash);
 let quoteCode=new URLSearchParams(location.hash.slice(1)).get('ref')||'';
 if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode))quoteCode=newQuoteReference();
 let sellerProfile=null,alias=null,quote=null,products=new Map(),pricingEnabled=false;
+let quoteDraftDirty=false;
 let stopCustomerReply=null,stopCancellation=null,stopPaymentReport=null,clientChoice=null,clientClosure='',cancellationRequest=null,paymentReport=null;
 const choiceLabels={accept:'Sí, quiere comprar',decline:'No desea los productos',change:'Solicitó modificaciones'};
 // La vista pública contiene solo IDs/cantidades del enlace y datos ya publicados
@@ -120,6 +121,7 @@ el('back-to-public-preview').onclick=()=>{
 renderPublicPreview();
 
 function showQuote(){
+ quoteDraftDirty=false;
  el('public-quote-preview').hidden=true;el('login-card').hidden=true;el('editor').hidden=false;
  el('ref').textContent=quote.code;el('identity').textContent=sellerProfile.name+' · '+sellerProfile.branch+' · '+sellerProfile.code;
  el('phone').value=quote.phone||incomingPhone||'';
@@ -188,14 +190,16 @@ function showQuote(){
     }
     item.confirmed=Math.max(1,Math.min(item.requested,item.confirmed||item.requested));
    }
-   redraw();
+   quoteDraftDirty=true;
+   redraw();quickFlowUI();
   };
   const change=delta=>{
    if(product?.status!=='available' && delta>0){
     notice('Este producto no aparece como disponible. Comprueba inventario.');return;
    }
    item.confirmed=Math.max(0,Math.min(item.requested,item.confirmed+delta));
-   redraw();
+   quoteDraftDirty=true;
+   redraw();quickFlowUI();
   };
   minus.onclick=()=>change(-1);plus.onclick=()=>change(1);
   redraw();
@@ -320,7 +324,7 @@ function quickFlowUI(){
  const choice=clientChoice?.choice||'';
  const contacted=localStorage.getItem('poladent-contacted-'+quote.code)==='1';
  const alreadySent=localStorage.getItem('poladent-quote-sent-'+quote.code)==='1';
- const saved=quote.status==='revisada';
+ const saved=quote.status==='revisada'&&!quoteDraftDirty;
  let step=1,heading='',description='',mode='none';
  if(closed){
   step=4;heading=quote.status==='pagada'||clientClosure==='pagada'?'Factura pagada y cerrada':'Cotización cerrada';
@@ -341,7 +345,7 @@ function quickFlowUI(){
    'Pulsa una sola vez para abrir WhatsApp con el mensaje y la cotización actualizada.';
   mode='send';
  }else{
-  heading='Revisa las existencias';description='Marca Disponible o No disponible. Verifica nombre y WhatsApp, y guarda para preparar el envío.';
+  heading=quoteDraftDirty?'Hay cambios sin guardar':'Revisa las existencias';description='Marca Disponible o No disponible. Verifica nombre y WhatsApp, y guarda para preparar el envío.';
   mode='save';
  }
  el('quick-stage').textContent='Paso '+step+' de 4 · Venta rápida';
@@ -367,6 +371,13 @@ function quickFlowUI(){
  }
  if(mode==='continue')cont.href=el('continue-whatsapp').href||'';
  el('quick-confirmation').textContent=closed?'Pedido finalizado.':alreadySent&&!choice?'Esperando respuesta del cliente.':'';
+}
+for(const field of ['customer-name','phone','note']){
+ el(field).addEventListener('input',()=>{
+  if(!quote)return;
+  quoteDraftDirty=true;
+  quickFlowUI();
+ });
 }
 el('quick-save').onclick=()=>{
  if(!quote||el('save').disabled)return;
