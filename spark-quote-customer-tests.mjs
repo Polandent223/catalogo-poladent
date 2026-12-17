@@ -118,4 +118,21 @@ assert.ok(publicReviewHtml.includes('id="customer-identity"'),
  'La cotización personalizada muestra nombre y teléfono.');
 assert.ok(sellerCore.includes("params.set('cliente',name)")&&sellerCore.includes("params.set('telefono',phone)"),
  'Los datos se adjuntan solo al enlace personalizado del cliente, sin cambiar Firestore.');
+const quickCss=readFileSync('cotizaciones-vendedor.css','utf8');
+assert.ok(sellerHtml.includes('id="quick-flow"')&&sellerHtml.includes('id="quick-save"'),
+ 'Venta rápida mantiene una acción principal para guardar el pedido.');
+assert.ok(sellerHtml.includes('id="quick-send"')&&sellerHtml.includes('id="quick-continue"'),
+ 'Venta rápida tiene acciones directas para enviar y continuar por WhatsApp.');
+assert.ok(sellerHtml.includes('id="payment-report-form"')&&sellerHtml.includes('id="cancel-request-form"'),
+ 'Venta rápida conserva pago seguro y cancelación autorizada.');
+assert.ok(sellerPage.includes("function quickFlowUI()")&&sellerPage.includes("quickFlowUI();"),
+ 'La etapa principal cambia con el estado de la cotización.');
+assert.ok(sellerPage.includes("el('save-form').requestSubmit(el('save'))"),
+ 'Guardar utiliza el formulario protegido existente, no una escritura alternativa.');
+assert.ok(sellerPage.includes("localStorage.setItem('poladent-quote-sent-'"),
+ 'La confirmación local de abrir WhatsApp no suplanta la aceptación del cliente.');
+assert.ok(sellerPage.includes("localStorage.setItem('poladent-contacted-'"),
+ 'La continuación prepara el paso de pago sin registrar una venta ficticia.');
+assert.ok(quickCss.includes('.quick-mode .quick-steps')&&quickCss.includes('.quick-mode .quick-flow'),
+ 'La venta rápida usa interfaz legible en móvil.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
