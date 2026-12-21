@@ -261,30 +261,30 @@ async function validateSeller(){
 async function openQuote(){
  const uid=await validateSeller();
  const target=doc(db,'sparkQuotes',quoteCode);
- if(initialLines.length){
+ // Reabrir primero la cotización existente: nunca intentar sobrescribirla.
+ // Los enlaces originales incluyen pedido y referencia incluso al reabrirlos.
+ let snapshot=await getDoc(target);
+ if(!snapshot.exists()){
+  if(!initialLines.length)throw Error('No existe esta cotización. Abre el enlace original del pedido que contiene los productos.');
   const lines=validLines(initialLines);
   await fetchProducts(lines);
-  for(const line of lines){if(products.get(line.id)?.status!=='available')line.confirmed=0;}
-  const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
-    status:'en_revision',revision:0,items:lines,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()};
-  // Crear exclusivamente cuando el enlace trae un pedido real. Si ya existe,
-  // Firestore impide sobrescribir el documento protegido.
-  try{await setDoc(target,record);}
-  catch(error){
-   try{
-    const existing=await getDoc(target);
-    if(!existing.exists())throw Error('La cotización aún no existe.');
-   }catch{
-    throw Error('No se pudo crear o abrir esta cotización. Comprueba tu sesión de vendedor.');
-   }
+  for(const line of lines){
+   if(products.get(line.id)?.status!=='available')line.confirmed=0;
   }
- }else if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode)){
-  throw Error('No existe una referencia de cotización válida.');
+  const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
+   status:'en_revision',revision:0,items:lines,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()};
+  try{
+   await setDoc(target,record);
+  }catch(error){
+   // Otro vendedor pudo crearla primero; leer y aplicar el control de dueño.
+   const existing=await getDoc(target).catch(()=>null);
+   if(!existing?.exists())throw Error('No se pudo registrar el pedido. Comprueba la conexión y tu acceso de vendedor.');
+  }
+  snapshot=await getDoc(target);
  }
- const snapshot=await getDoc(target);
- if(!snapshot.exists())throw Error('No se pudo encontrar la cotización después de abrirla.');
+ if(!snapshot.exists())throw Error('No se pudo encontrar la cotización.');
  if(snapshot.data()?.seller_uid!==uid)
-   throw Error('Esta cotización está asignada a otro vendedor. Pide al administrador que la reasigne.');
+  throw Error('Esta cotización está asignada a otro vendedor. Pide al administrador que la reasigne.');
  quote={...snapshot.data(),items:validLines(snapshot.data().items)};
  if(products.size===0||quote.items.some(x=>!products.has(x.id)))await fetchProducts(quote.items);
  showQuote();startDecisionWatch();
