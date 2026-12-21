@@ -65,11 +65,11 @@ assert.ok(cartSummaryHtml.includes('id="summary-total-ves"'),'El enlace inicial 
 assert.ok(!publicReviewHtml.includes('quote-seller-link')&&!publicReviewHtml.includes('Soy vendedor'),'La cotización del cliente no debe mostrar acceso de vendedor.');
 assert.ok(!customerPage.includes('quote-seller-link'),'El código del cliente no debe intentar abrir controles privados del vendedor.');
 assert.ok(sellerPage.includes("if(!initialLines.length)throw Error("),'El vendedor solo crea pedidos nuevos con líneas reales.');
-assert.ok(sellerPage.includes("let snapshot=await getDoc(target)")&&
- sellerPage.indexOf("let snapshot=await getDoc(target)")<sellerPage.indexOf("await setDoc(target,record)"),
+assert.ok(sellerPage.includes("try{snapshot=await getDoc(target);}")&&
+ sellerPage.indexOf("try{snapshot=await getDoc(target);}")<sellerPage.indexOf("await setDoc(target,record)"),
  'El vendedor comprueba primero si el pedido existe antes de intentar crearlo.');
-assert.ok(!sellerPage.includes("try{await setDoc(target,record);}") ,
- 'No debe intentar crear incondicionalmente una cotización ya registrada.');
+assert.ok(sellerPage.includes("if(!snapshot?.exists())"),
+ 'El vendedor crea el pedido solo si no se pudo encontrar el existente.');
 assert.ok(sellerPage.includes("snapshot.data()?.seller_uid!==uid"),
  'Sólo el vendedor asignado puede atender una cotización reabierta.');
 assert.ok(sellerPage.includes("let snapshot=await getDoc(target)"),'El vendedor reabre cotizaciones existentes por referencia.');
@@ -141,4 +141,12 @@ assert.ok(sellerPage.includes("localStorage.setItem('poladent-contacted-'"),
  'La continuación prepara el paso de pago sin registrar una venta ficticia.');
 assert.ok(quickCss.includes('.quick-mode .quick-steps')&&quickCss.includes('.quick-mode .quick-flow'),
  'La venta rápida usa interfaz legible en móvil.');
+assert.ok(sellerPage.includes("if(error.code!=='permission-denied')throw error"),
+ 'Se distingue el documento inexistente o protegido de errores de conexión.');
+assert.ok(sellerPage.includes("initialReadDenied=true"),
+ 'La primera lectura denegada no impide intentar crear un pedido real.');
+assert.ok(sellerPage.includes("await signOut(auth).catch(()=>{})"),
+ 'Una sesión anterior desautorizada se libera para permitir ingresar otra vez.');
+assert.ok(sellerPage.includes("sellerLoginInProgress=true")&&sellerPage.includes("if(!user||sellerLoginInProgress)return"),
+ 'Recuperación automática no compite con el inicio de sesión explícito.');
 console.log('Nombre del cliente privado, referencias existentes y comprobante comercial: OK.');
