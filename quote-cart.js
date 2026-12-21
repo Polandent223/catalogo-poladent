@@ -124,20 +124,15 @@ export function cartWhatsAppURL(phone,lines,products,details,summaryLink,financi
   // agrega el teléfono al resumen público ni al enlace que copia el cliente.
   // El fragmento # no se transmite al servidor web; el vendedor lo elimina
   // de la barra de direcciones nada más abrirlo y lo guarda en Firestore privado.
-  let sellerLink=singleLink.href;
+  const vendor=new URL('cotizaciones-gratis-vendedor.html',singleLink);
+  const fragment=new URLSearchParams(singleLink.hash.slice(1));
   const normalizedPhone=String(details?.phone||'').replace(/[^0-9]/g,'')
     .replace(/^0(?=4(?:12|14|16|24|26)[0-9]{7}$)/,'58')
     .replace(/^(?=4(?:12|14|16|24|26)[0-9]{7}$)/,'58');
-  // Vendedores internacionales también necesitan el teléfono automático.
-  // Validar formato internacional, no restringirlo a números +58.
-  if(/^[1-9][0-9]{7,14}$/.test(normalizedPhone)){
-    const vendor=new URL('cotizaciones-gratis-vendedor.html',singleLink);
-    const fragment=new URLSearchParams(singleLink.hash.slice(1));
-    fragment.set('telefono',normalizedPhone);
-    if(clientName.length>=2)fragment.set('cliente',clientName);
-    vendor.hash=fragment.toString();
-    sellerLink=vendor.href;
-  }
+  if(/^[1-9][0-9]{7,14}$/.test(normalizedPhone))fragment.set('telefono',normalizedPhone);
+  if(clientName.length>=2)fragment.set('cliente',clientName);
+  vendor.hash=fragment.toString();
+  const sellerLink=vendor.href;
   const text=[
     'Hola, POLADENT Casa Dental. Solicito revisar estos productos:',
     '',
