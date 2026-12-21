@@ -1,4 +1,4 @@
-import{configured,login,logout,listProducts,getStorefrontSettings,listAdminOverview,uploadImage,validImage,saveProduct,deleteProduct,importProducts,removeImage,adminCheck,restoreSession,retryImageCleanups,getCustomerPortalAdminHealth,saveCustomerPortalEnabled}from'./catalog-service.js?v=20261201-productos-rapidos1';
+import{configured,login,logout,listProducts,getStorefrontSettings,listAdminOverview,uploadImage,validImage,saveProduct,publishProductNotice,deleteProduct,importProducts,removeImage,adminCheck,restoreSession,retryImageCleanups,getCustomerPortalAdminHealth,saveCustomerPortalEnabled}from'./catalog-service.js?v=20261201-productos-rapidos1';
 import{initBulkImport}from'./bulk-import.js';
 import{filterAdminProducts}from'./admin-product-filters.js';
 const $=s=>document.querySelector(s),message=$('#admin-message'),form=$('#product-form');let products=[],editing=null,busy=false,visibleLimit=24,productAreas=[];
@@ -98,12 +98,31 @@ function render(){
    content.append(el('strong',p.name),
      el('p',p.brand+' · '+({available:'Disponible',sold_out:'Agotado',hidden:'Oculto'}[p.status]||'Sin estado')));
    const edit=el('button','Editar');edit.onclick=()=>editProduct(p);
+   const announce=el('button','Anunciar');
+   announce.type='button';
+   announce.className='quiet';
+   announce.disabled=p.status!=='available'||busy;
+   announce.title=p.status==='available'?'Publicar en Novedades del catálogo':'Solo productos disponibles';
+   announce.onclick=()=>announceProduct(p);
    const remove=el('button','Eliminar');remove.onclick=()=>removeProduct(p);
-   row.append(img,content,edit,remove);list.append(row);
+   row.append(img,content,edit,announce,remove);list.append(row);
  }
 }
-function clear(){editing=null;form.reset();$('#product-id').value='';$('#editor-title').textContent='Nuevo producto'}
-function editProduct(p){editing=p;fillAreaOptions();if(p.area_id&&!productAreas.some(a=>a.id===p.area_id)){const option=document.createElement('option');option.value=p.area_id;option.textContent='Área anterior: '+p.area_id;$('#product-area').append(option);}$('#product-area').value=p.area_id||'';$('#product-id').value=p.id;for(const key of ['name','brand','description','status'])$('#'+key).value=p[key]||'';$('#sort-order').value=p.sort_order;$('#price-usd').value=p.price_usd??'';$('#image-file').value='';$('#image-url').value=p.image_path?'':p.image_url;$('#editor-title').textContent='Editar producto';form.scrollIntoView({behavior:'smooth'})}
+async function announceProduct(p){
+ if(busy||p.status!=='available')return;
+ if(!confirm('¿Publicar «'+p.name+'» en las Novedades de POLADENT? Esto no envía todavía una notificación push al teléfono.'))return;
+ lock(true);
+ try{
+  await publishProductNotice(p.id);
+  $('#product-notice-feedback').textContent='Novedad publicada en el catálogo: '+p.name+'.';
+  tell('Aviso publicado en Novedades. No se ha enviado push al dispositivo.');
+ }catch(error){
+  $('#product-notice-feedback').textContent='No se publicó el aviso: '+error.message;
+  tell('No se pudo publicar la novedad: '+error.message,true);
+ }finally{lock(false)}
+}
+function clear(){editing=null;form.reset();$('#product-id').value='';$('#editor-title').textContent='Nuevo producto';$('#notification-mode').value='none'}
+function editProduct(p){editing=p;fillAreaOptions();if(p.area_id&&!productAreas.some(a=>a.id===p.area_id)){const option=document.createElement('option');option.value=p.area_id;option.textContent='Área anterior: '+p.area_id;$('#product-area').append(option);}$('#product-area').value=p.area_id||'';$('#product-id').value=p.id;for(const key of ['name','brand','description','status'])$('#'+key).value=p[key]||'';$('#sort-order').value=p.sort_order;$('#notification-mode').value=p.notification_mode||'none';$('#price-usd').value=p.price_usd??'';$('#image-file').value='';$('#image-url').value=p.image_path?'':p.image_url;$('#editor-title').textContent='Editar producto';form.scrollIntoView({behavior:'smooth'})}
 async function showWorkspace(){
  await adminCheck();
  await Promise.all([refresh(),fetchAreas()]);
@@ -157,7 +176,9 @@ $('#customer-portal-switch').addEventListener('change',async event=>{
 });
 $('#login-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;tell('Entrando…');showDiagnostic(null);try{await login($('#email').value.trim(),$('#password').value);$('#password').value='';await showWorkspace()}catch(err){tell(readableLoginError(err),true);showDiagnostic(err)}finally{button.disabled=false}};
 $('#logout').onclick=async()=>{try{await logout()}finally{location.reload()}};$('#new-product').onclick=clear;$('#cancel-edit').onclick=clear;$('#admin-search').oninput=()=>{visibleLimit=24;render()};$('#admin-status-filter').onchange=()=>{visibleLimit=24;render()};$('#admin-more').onclick=()=>{visibleLimit+=24;render()};
-form.onsubmit=async e=>{e.preventDefault();if(busy)return;const name=$('#name').value.trim(),brand=$('#brand').value.trim();if(!name||!brand){tell('Escribe el nombre y la marca.',true);return}const file=$('#image-file').files[0],imageUrl=$('#image-url').value.trim();if(imageUrl&&!validImage(imageUrl)){tell('Indica una dirección HTTPS válida para la foto.',true);return}if(!editing&&!file&&!imageUrl){tell('Selecciona una imagen o pega su enlace.',true);return}lock(true);let uploaded=null,saved=false;try{tell('Guardando producto…');if(file)uploaded=await uploadImage(file);const body={name,brand,description:$('#description').value.trim(),area_id:$('#product-area').value,status:$('#status').value,price_usd:$('#price-usd').value.trim()||null,sort_order:Number($('#sort-order').value)||0,image_url:uploaded?.url||imageUrl||editing?.image_url||'',image_path:uploaded?.path||(imageUrl&&imageUrl!==editing?.image_url?null:editing?.image_path)||null,source_key:editing?.source_key||null};const id=editing?.id;await saveProduct(id,body);saved=true;clear();await refresh();tell('Producto guardado. Ya está actualizado para tus clientes.')}catch(err){tell(saved?'El producto se guardó, pero no pudimos actualizar la lista. Recarga la página.':err.message,true);if(uploaded&&!saved){try{await removeImage(uploaded.path)}catch(cleanupError){tell('No se guardó el producto y también falló la limpieza de su imagen. Revisa Cloudinary. Detalle: '+cleanupError.message,true)}}}finally{lock(false)}};
+form.onsubmit=async e=>{e.preventDefault();if(busy)return;const name=$('#name').value.trim(),brand=$('#brand').value.trim();if(!name||!brand){tell('Escribe el nombre y la marca.',true);return}const file=$('#image-file').files[0],imageUrl=$('#image-url').value.trim();if(imageUrl&&!validImage(imageUrl)){tell('Indica una dirección HTTPS válida para la foto.',true);return}if(!editing&&!file&&!imageUrl){tell('Selecciona una imagen o pega su enlace.',true);return}lock(true);let uploaded=null,saved=false;try{tell('Guardando producto…');if(file)uploaded=await uploadImage(file);const body={name,brand,description:$('#description').value.trim(),area_id:$('#product-area').value,status:$('#status').value,price_usd:$('#price-usd').value.trim()||null,sort_order:Number($('#sort-order').value)||0,notification_mode:$('#notification-mode').value,image_url:uploaded?.url||imageUrl||editing?.image_url||'',image_path:uploaded?.path||(imageUrl&&imageUrl!==editing?.image_url?null:editing?.image_path)||null,source_key:editing?.source_key||null};const id=editing?.id;await saveProduct(id,body);saved=true;clear();await refresh();tell('Producto guardado. '+(!id&&body.status==='available'&&body.notification_mode==='automatic'
+ ?'Novedad publicada automáticamente dentro del catálogo. El push al teléfono aún no está habilitado.'
+ :'Ya está actualizado para tus clientes.'))}catch(err){tell(saved?'El producto se guardó, pero no pudimos actualizar la lista. Recarga la página.':err.message,true);if(uploaded&&!saved){try{await removeImage(uploaded.path)}catch(cleanupError){tell('No se guardó el producto y también falló la limpieza de su imagen. Revisa Cloudinary. Detalle: '+cleanupError.message,true)}}}finally{lock(false)}};
 async function removeProduct(p){if(busy||!confirm('¿Eliminar «'+p.name+'»? Puedes marcarlo como agotado u ocultarlo si prefieres conservarlo.'))return;lock(true);try{const result=await deleteProduct(p);if(editing?.id===p.id)clear();await refresh();if(result?.pendingCleanup)tell('El producto desapareció del catálogo, PERO la fotografía no se eliminó de Cloudinary. Se guardó una tarea pendiente. Pulsa «Reintentar eliminación de fotografías». Detalle: '+result.error,true);else if(result?.imageDeleted)tell('Producto eliminado y fotografía borrada de Cloudinary.');else tell('Producto eliminado del catálogo.')}catch(e){tell(e.message,true)}finally{lock(false)}}
 $('#retry-image-cleanup').onclick=async()=>{if(busy)return;lock(true);tell('Intentando eliminar las fotografías pendientes…');try{const result=await retryImageCleanups();await refresh();if(result.failures.length){tell('Se eliminaron '+result.deleted+' fotografía(s), pero '+result.failures.length+' siguen pendientes. '+result.failures[0].error,true)}else tell('Limpieza completada: '+result.deleted+' fotografía(s) eliminada(s) de Cloudinary.')}catch(error){tell(error.message,true)}finally{lock(false)}};
 $('#copy-catalog').onclick=async()=>{try{await navigator.clipboard.writeText(new URL('./',location.href).href);tell('Enlace del catálogo copiado.')}catch{tell(new URL('./',location.href).href)}};
