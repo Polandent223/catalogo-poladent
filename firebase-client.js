@@ -383,6 +383,8 @@ export async function publishProductNotice(id){
   ]);
   if(!privateSnap.exists()||!publicSnap.exists()||publicSnap.data()?.status!=='available')
    throw Error('Para anunciar un producto debe estar publicado y disponible.');
+  if(privateSnap.data()?.notification_mode!=='manual')
+   throw Error('Selecciona la modalidad Manual en este producto antes de anunciarlo.');
   const announcement=makeProductNotice(String(id),privateSnap.data());
   tx.set(contactRef,{
    kind:'contact_settings',status:'available',
