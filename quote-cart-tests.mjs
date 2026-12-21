@@ -93,6 +93,7 @@ const msgUrl=cartWhatsAppURL('584121234567',lines,priced,
 assert.ok(msgUrl.startsWith('https://wa.me/584121234567?text='));
 const message=new URL(msgUrl).searchParams.get('text');
 assert.match(message,/Enlace para revisión del vendedor/);
+assert.ok(message.includes('cotizaciones-gratis-vendedor.html#'),'Aun sin teléfono del comprador se conserva el acceso privado del vendedor.');
 assert.match(message,/Ciudad: Valencia/);
 assert.ok(!message.includes('Compra prevista'), 'No incluir fecha de compra en WhatsApp.');
 assert.match(message,/Productos diferentes: 2/);
@@ -101,7 +102,10 @@ assert.match(message,/Total referencial USD: 29.85/);
 assert.match(message,/Equivalente referencial Bs: 26485.91/);
 assert.match(message,/USDT/);
 assert.match(message,/no es factura fiscal/i);
-assert.ok(message.includes(summary),'El vendedor recibe UN solo enlace de resumen.');
+assert.ok(message.includes('cotizaciones-gratis-vendedor.html#'),
+ 'El vendedor recibe un único enlace privado para atender el pedido, no la vista del cliente.');
+assert.ok(!message.includes('solicitud.html#pedido='),
+ 'El resumen público no debe sustituir el acceso privado del vendedor.');
 assert.ok(!message.includes(share(products[0])),'No repetir URL de fichas de producto.');
 assert.ok(!message.includes(share(products[1])),'No repetir URL de fichas de producto.');
 assert.equal((message.match(/https:\/\//g)||[]).length,1,'Solo un enlace dentro del mensaje.');
