@@ -32,6 +32,7 @@ let quoteCode=new URLSearchParams(location.hash.slice(1)).get('ref')||'';
 if(!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(quoteCode))quoteCode=newQuoteReference();
 let sellerProfile=null,alias=null,quote=null,products=new Map(),pricingEnabled=false;
 let quoteDraftDirty=false;
+let sellerLoginInProgress=false;
 let stopCustomerReply=null,stopCancellation=null,stopPaymentReport=null,clientChoice=null,clientClosure='',cancellationRequest=null,paymentReport=null;
 const choiceLabels={accept:'Sí, quiere comprar',decline:'No desea los productos',change:'Solicitó modificaciones'};
 // La vista pública contiene solo IDs/cantidades del enlace y datos ya publicados
@@ -258,14 +259,30 @@ async function validateSeller(){
   throw Error('Cuenta no autorizada o desactivada por el administrador.');
  sellerProfile=profile.data();return user.uid;
 }
+function sellerAccessMessage(error){
+ const code=String(error?.code||'');
+ if(code==='permission-denied'||code==='permissions-denied'){
+  return 'No se puede acceder con esta sesión. Si el pedido pertenece a otro vendedor, el administrador debe reasignarlo. Puedes iniciar sesión con tu código autorizado.';
+ }
+ return error?.message||'Comprueba la conexión e inténtalo de nuevo.';
+}
 async function openQuote(){
  const uid=await validateSeller();
  const target=doc(db,'sparkQuotes',quoteCode);
- // Reabrir primero la cotización existente: nunca intentar sobrescribirla.
- // Los enlaces originales incluyen pedido y referencia incluso al reabrirlos.
- let snapshot=await getDoc(target);
- if(!snapshot.exists()){
-  if(!initialLines.length)throw Error('No existe esta cotización. Abre el enlace original del pedido que contiene los productos.');
+ // Firestore puede denegar la lectura de un documento inexistente porque
+ // la regla get exige propietario. El permiso create se valida al escribir.
+ let snapshot=null;
+ let initialReadDenied=false;
+ try{snapshot=await getDoc(target);}
+ catch(error){
+  if(error.code!=='permission-denied')throw error;
+  initialReadDenied=true;
+ }
+ if(!snapshot?.exists()){
+  if(!initialLines.length){
+   if(initialReadDenied)throw Error('Esta cotización no está disponible para tu cuenta. Pide al administrador verificar a qué vendedor está asignada.');
+   throw Error('La cotización todavía no existe. Abre el enlace original del pedido con sus productos.');
+  }
   const lines=validLines(initialLines);
   await fetchProducts(lines);
   for(const line of lines){
@@ -273,12 +290,14 @@ async function openQuote(){
   }
   const record={code:quoteCode,seller_uid:uid,seller_code:sellerProfile.code,branch:sellerProfile.branch,
    status:'en_revision',revision:0,items:lines,phone:'',note:'',created_at:serverTimestamp(),updated_at:serverTimestamp()};
-  try{
-   await setDoc(target,record);
-  }catch(error){
-   // Otro vendedor pudo crearla primero; leer y aplicar el control de dueño.
-   const existing=await getDoc(target).catch(()=>null);
-   if(!existing?.exists())throw Error('No se pudo registrar el pedido. Comprueba la conexión y tu acceso de vendedor.');
+  try{await setDoc(target,record);}
+  catch(error){
+   if(error.code==='permission-denied'){
+    // Si el documento existe y pertenece a otro vendedor, Firestore impide
+    // sobrescribirlo; nunca modificar asignaciones desde el navegador.
+    throw Error('No se pudo abrir este pedido con tu código. Puede estar asignado a otro vendedor; solicita al administrador que lo reasigne.');
+   }
+   throw error;
   }
   snapshot=await getDoc(target);
  }
@@ -293,6 +312,7 @@ async function openQuote(){
 el('login-form').onsubmit=async event=>{
  event.preventDefault();
  const button=el('login');button.disabled=true;notice('');
+ sellerLoginInProgress=true;
  try{
   const code=privateCode(el('code').value),pin=el('pin').value;
   if(!codePattern.test(code))throw Error('Introduce un código VEN-001 válido.');
@@ -301,7 +321,8 @@ el('login-form').onsubmit=async event=>{
   alias={...a.data(),code};
   await signInWithEmailAndPassword(auth,alias.login_email,pin);el('pin').value='';
   await openQuote();
- }catch(e){notice('No se pudo entrar: '+e.message)}finally{button.disabled=false}
+ }catch(e){notice('No se pudo entrar: '+sellerAccessMessage(e))}
+ finally{sellerLoginInProgress=false;button.disabled=false}
 };
 function refreshCustomerAskLink(){
  if(!quote)return;
@@ -604,18 +625,42 @@ if(!initialLines.length&&!/^POL-[0-9]{8}-[A-F0-9]{8}$/.test(new URLSearchParams(
 // Reutilizar la sesión ya autenticada del mismo dispositivo sin volver a pedir PIN.
 // Se valida en Firestore que el vendedor continúa autorizado en cada apertura.
 onAuthStateChanged(auth,async user=>{
- if(!user)return;
+ if(!user||sellerLoginInProgress)return;
  if(el('editor').hidden===false)return;
  try{
   const profile=await getDoc(doc(db,'sparkQuoteSellers',user.uid));
-  if(!profile.exists()||profile.data()?.active!==true)return;
+  if(!profile.exists()||profile.data()?.active!==true){
+   await signOut(auth);
+   notice('La sesión anterior ya no está activa. Entra como vendedor con tu código y PIN.');
+   return;
+  }
   const code=profile.data().code;
-  if(!codePattern.test(code))return;
+  if(!codePattern.test(code)){
+   await signOut(auth);
+   notice('El código de la sesión anterior ya no está disponible. Identifícate de nuevo.');
+   return;
+  }
   const codeDoc=await getDoc(doc(db,'sparkQuoteCodes',code));
-  if(!codeDoc.exists()||codeDoc.data()?.uid!==user.uid||codeDoc.data()?.active!==true)return;
+  if(!codeDoc.exists()||codeDoc.data()?.uid!==user.uid||codeDoc.data()?.active!==true){
+   await signOut(auth);
+   notice('El vendedor cambió de PIN o dejó de estar autorizado. Inicia sesión con el código vigente.');
+   return;
+  }
   alias={...codeDoc.data(),code};
   el('code').value=code;
   await openQuote();
   notice('Sesión de vendedor recuperada. Para cambiar de vendedor, pulsa Salir.');
- }catch(error){notice('No se pudo recuperar la sesión anterior: '+error.message)}
+ }catch(error){
+  if(error.code==='permission-denied'){
+   // La sesión obsoleta no debe impedir ver la cotización pública.
+   await signOut(auth).catch(()=>{});
+   alias=null;sellerProfile=null;
+   el('editor').hidden=true;
+   el('public-quote-preview').hidden=false;
+   el('login-card').hidden=true;
+   notice('No se pudo recuperar la sesión anterior. La cotización sigue visible. Pulsa «Soy vendedor» para iniciar sesión con tu código y PIN actual.');
+  }else{
+   notice('No se pudo recuperar la sesión anterior: '+sellerAccessMessage(error));
+  }
+ }
 });
