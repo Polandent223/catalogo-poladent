@@ -64,7 +64,7 @@ assert.ok(cartSummaryHtml.includes('id="summary-total-usd"'),'El enlace inicial 
 assert.ok(cartSummaryHtml.includes('id="summary-total-ves"'),'El enlace inicial mantiene referencia BCV.');
 assert.ok(!publicReviewHtml.includes('quote-seller-link')&&!publicReviewHtml.includes('Soy vendedor'),'La cotización del cliente no debe mostrar acceso de vendedor.');
 assert.ok(!customerPage.includes('quote-seller-link'),'El código del cliente no debe intentar abrir controles privados del vendedor.');
-assert.ok(sellerPage.includes("if(!initialLines.length)throw Error("),'El vendedor solo crea pedidos nuevos con líneas reales.');
+assert.ok(sellerPage.includes("if(!initialLines.length){"),'El vendedor solo crea pedidos nuevos con líneas reales.');
 assert.ok(sellerPage.includes("try{snapshot=await getDoc(target);}")&&
  sellerPage.indexOf("try{snapshot=await getDoc(target);}")<sellerPage.indexOf("await setDoc(target,record)"),
  'El vendedor comprueba primero si el pedido existe antes de intentar crearlo.');
@@ -72,7 +72,7 @@ assert.ok(sellerPage.includes("if(!snapshot?.exists())"),
  'El vendedor crea el pedido solo si no se pudo encontrar el existente.');
 assert.ok(sellerPage.includes("snapshot.data()?.seller_uid!==uid"),
  'Sólo el vendedor asignado puede atender una cotización reabierta.');
-assert.ok(sellerPage.includes("let snapshot=await getDoc(target)"),'El vendedor reabre cotizaciones existentes por referencia.');
+assert.ok(sellerPage.includes("try{snapshot=await getDoc(target);}"),'El vendedor reabre cotizaciones existentes por referencia.');
 assert.ok(sellerPage.includes("refreshCustomerAskLink()"),'El vendedor conserva el enlace de pregunta por WhatsApp al reabrir.');
 assert.ok(sellerHtml.includes('Preguntar al cliente por WhatsApp · Sí o No'),'Acción directa para preguntar si quiere comprar.');
 assert.ok(sellerPage.includes('card.updateAmounts?.()'),'Los subtotales se actualizan al modificar cantidades.');
