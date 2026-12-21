@@ -10,6 +10,7 @@ import {normalizeInstagramProfiles} from './instagram-links.js';
 import {cleanUSD} from './catalog-pricing.js';
 import {buildPublicPriceIndex,upsertRecentPublicProducts} from './catalog-live-pricing.js?v=20261201-productos-rapidos1';
 import {adjustedPriceUSD} from './price-bulk.js';
+import {noticeMode,makeProductNotice,mergeProductNotices} from './catalog-product-notices.js';
 import {brandKey,planBrandRename} from './brand-management.js';
 
 const cfg = window.CATALOGO_FIREBASE || {};
@@ -336,6 +337,7 @@ function sanitize(body) {
     image_path: body.image_path || null,
     source_key: body.source_key || null,
     price_usd: cleanUSD(body.price_usd),
+    notification_mode: noticeMode(body.notification_mode),
     updated_at: new Date().toISOString()
   };
 }
@@ -348,14 +350,47 @@ export async function saveProduct(id, body) {
   const batch = writeBatch(db);
   markCatalogActive(batch);
   batch.set(doc(db, 'catalogProducts', key), product);
-  const [pricing,recentBefore]=await Promise.all([getPricingSettings(),readRecentPublicProducts()]);
+  const [pricing,publicContacts]=await Promise.all([
+   getPricingSettings(),getDoc(doc(db,'catalogPublic',CONTACTS_DOC))
+  ]);
+  const recentBefore=publicContacts.exists()?publicContacts.data().catalog_recent_products:{};
   const publicProduct={...product};
   if(!pricing.enabled)delete publicProduct.price_usd;
   if(product.status==='hidden')batch.delete(doc(db,'catalogPublic',key));
   else batch.set(doc(db,'catalogPublic',key),publicProduct);
   queuePublicRecentChanges(batch,[[key,product]],recentBefore,pricing.enabled);
+  // Solo la primera publicación disponible con modo automático.
+  // No anunciar ediciones ni productos ocultos/agostados.
+  if(!id&&product.status==='available'&&product.notification_mode==='automatic'){
+   const notice=makeProductNotice(key,product);
+   batch.set(doc(db,'catalogPublic',CONTACTS_DOC),{
+    kind:'contact_settings',status:'available',
+    new_product_notices:mergeProductNotices(publicContacts.exists()?publicContacts.data().new_product_notices:[],notice)
+   },{merge:true});
+  }
   await batch.commit();
   return key;
+}
+// El administrador publica una novedad manual sin modificar productos ni precios.
+export async function publishProductNotice(id){
+ await adminCheck();
+ const productRef=doc(db,'catalogProducts',String(id));
+ const publicRef=doc(db,'catalogPublic',String(id));
+ const contactRef=doc(db,'catalogPublic',CONTACTS_DOC);
+ await runTransaction(db,async tx=>{
+  const [privateSnap,publicSnap,feedSnap]=await Promise.all([
+   tx.get(productRef),tx.get(publicRef),tx.get(contactRef)
+  ]);
+  if(!privateSnap.exists()||!publicSnap.exists()||publicSnap.data()?.status!=='available')
+   throw Error('Para anunciar un producto debe estar publicado y disponible.');
+  const announcement=makeProductNotice(String(id),privateSnap.data());
+  tx.set(contactRef,{
+   kind:'contact_settings',status:'available',
+   new_product_notices:mergeProductNotices(feedSnap.exists()?feedSnap.data().new_product_notices:[],announcement)
+  },{merge:true});
+  tx.set(productRef,{notification_last_announced_at:announcement.created_at},{merge:true});
+ });
+ return true;
 }
 // El borrado del registro y el archivo son operaciones diferentes.
 // Guardamos una tarea de limpieza en Firestore ANTES de borrar la ficha para
