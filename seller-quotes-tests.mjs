@@ -30,7 +30,11 @@ assert.ok(core.includes('share_hash:digest(token)'),'El enlace revisado se guard
 assert.ok(!rules.includes('match /sellerQuotes'),'Los clientes no leen Firestore privado');
 assert.ok(js.includes("https://wa.me/"),'Respuesta al mismo cliente por WhatsApp');
 assert.ok(js.includes("customer-phone"),'Confirmación de teléfono en primera solicitud');
-assert.ok(original.includes('id="summary-seller"'),'Entrada desde enlace existente');
+assert.ok(!original.includes('id="summary-seller"'),'La factura del cliente no debe mostrar controles de vendedor');
+assert.ok(read('quote-cart.js').includes("new URL('cotizaciones-gratis-vendedor.html',singleLink)"),
+ 'El WhatsApp de Poladent conserva un acceso dedicado al vendedor.');
+assert.ok(read('cotizaciones-gratis-vendedor.html').includes('id="show-seller-login"'),
+ 'El vendedor puede consultar antes de introducir el PIN y continuar desde su enlace privado.');
 assert.ok(publicJS.includes('quotePublicView'),'Cotización pública de solo lectura');
 assert.ok(html.includes('id="seller-code"')&&html.includes('id="seller-pin"'));
 assert.ok(core.includes("['Valencia','Maracay']"),'Control por sedes');
