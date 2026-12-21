@@ -101,8 +101,8 @@ function render(){
    const announce=el('button','Anunciar');
    announce.type='button';
    announce.className='quiet';
-   announce.disabled=p.status!=='available'||busy;
-   announce.title=p.status==='available'?'Publicar en Novedades del catálogo':'Solo productos disponibles';
+   announce.disabled=p.status!=='available'||(p.notification_mode||'none')!=='manual'||busy;
+   announce.title=p.status!=='available'?'Solo productos disponibles':p.notification_mode==='manual'?'Publicar en Novedades del catálogo':'Selecciona Manual al editar el producto para anunciarlo';
    announce.onclick=()=>announceProduct(p);
    const remove=el('button','Eliminar');remove.onclick=()=>removeProduct(p);
    row.append(img,content,edit,announce,remove);list.append(row);
