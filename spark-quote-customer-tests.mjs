@@ -72,7 +72,7 @@ assert.ok(!sellerPage.includes("try{await setDoc(target,record);}") ,
  'No debe intentar crear incondicionalmente una cotización ya registrada.');
 assert.ok(sellerPage.includes("snapshot.data()?.seller_uid!==uid"),
  'Sólo el vendedor asignado puede atender una cotización reabierta.');
-assert.ok(sellerPage.includes("const snapshot=await getDoc(target)"),'El vendedor reabre cotizaciones existentes por referencia.');
+assert.ok(sellerPage.includes("let snapshot=await getDoc(target)"),'El vendedor reabre cotizaciones existentes por referencia.');
 assert.ok(sellerPage.includes("refreshCustomerAskLink()"),'El vendedor conserva el enlace de pregunta por WhatsApp al reabrir.');
 assert.ok(sellerHtml.includes('Preguntar al cliente por WhatsApp · Sí o No'),'Acción directa para preguntar si quiere comprar.');
 assert.ok(sellerPage.includes('card.updateAmounts?.()'),'Los subtotales se actualizan al modificar cantidades.');
