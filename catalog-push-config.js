@@ -2,7 +2,7 @@
 // Habilitar solo tras probar Firebase Cloud Messaging, Auth anónima y reglas.
 globalThis.POLADENT_PUSH = Object.freeze({
   enabled: false,
-  pilot: false,
+  pilot: true,
   vapidKey: 'BG8P4gMey72o72NrqnlEuuI8Qvf7XM_E96J9jZiYrirF0PGwxJbz3kC0Sb_ijSuWYjc1Ay6MtJTKf4XsgFhalAg',
   firebase: Object.freeze({
     apiKey: 'AIzaSyD0G0LjzGH-6uwUqXTETWh99TCeJuhrmhg',

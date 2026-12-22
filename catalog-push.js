@@ -32,9 +32,28 @@ async function setup(){
  if(!await isSupported()){explain('Tu navegador no admite notificaciones push.');button.hidden=true;return;}
  const app=initializeApp(settings.firebase,'poladent-push-registration');
  const auth=getAuth(app),db=getFirestore(app),messaging=getMessaging(app);
+ let workerRegistration;
+ const root=new URL('./',location.href).href;
  const registration=async()=>{
-  await navigator.serviceWorker.register('./catalog-sw.js',{scope:'./',updateViaCache:'none'});
-  return navigator.serviceWorker.ready;
+  if(workerRegistration?.active)return workerRegistration;
+  const reg=await navigator.serviceWorker.register('./catalog-push-sw.js',{scope:'./__poladent_push__/',updateViaCache:'none'});
+  if(!reg.active){
+   await new Promise((resolve,reject)=>{
+    const worker=reg.installing||reg.waiting;
+    if(!worker){reject(Error('No se pudo instalar el receptor de avisos.'));return;}
+    const timeout=setTimeout(()=>{cleanup();reject(Error('El receptor de avisos tardó demasiado.'));},15000);
+    function cleanup(){clearTimeout(timeout);worker.removeEventListener('statechange',check);}
+    function check(){
+     if(worker.state==='activated'){cleanup();resolve();}
+     else if(worker.state==='redundant'){cleanup();reject(Error('No se pudo instalar el receptor de avisos.'));}
+    }
+    worker.addEventListener('statechange',check);
+    check();
+   });
+  }
+  if(!reg.active)throw Error('Receptor de avisos no activo.');
+  workerRegistration=reg;
+  return reg;
  };
  const identity=async()=>{
   await auth.authStateReady();
@@ -102,8 +121,8 @@ async function setup(){
  };
  onMessage(messaging,async payload=>{
   if(!on()||Notification.permission!=='granted')return;
-  const reg=await navigator.serviceWorker.ready;
-  const message=globalThis.POLADENT_PUSH_SHARED.notification(payload.data,reg.scope);
+  const reg=await registration();
+  const message=globalThis.POLADENT_PUSH_SHARED.notification(payload.data,root);
   if(message)await reg.showNotification(message.title,message.options);
  });
  try{await refresh();}catch{explain('No se pudo verificar el registro de avisos. Vuelve a abrir la app con conexión.');}

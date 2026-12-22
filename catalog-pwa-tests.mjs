@@ -49,7 +49,7 @@ assert.ok(minX>=125&&maxX<=387&&minY>=125&&maxY<=387,
 const page=read('index.html');
 assert.ok(page.includes('rel="manifest" href="manifest.webmanifest?v=logo-centrado-20261211-v2"'));
 assert.ok(page.includes('rel="apple-touch-icon"'));
-assert.ok(page.includes('catalog-install.js?v=20261222-push-piloto1'));
+assert.ok(page.includes('catalog-install.js?v=20261214-iphone-guide1'));
 assert.ok(page.includes('welcome.js?v=20261211-pwa1'));
 assert.ok(page.includes('id="catalog-pwa-guide"'));
 assert.ok(page.includes('id="catalog-ios-install-guide"'));

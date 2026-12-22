@@ -96,7 +96,7 @@
  // nombres, fotografías, precios, datos personales ni el administrador.
  if('serviceWorker' in navigator&&window.isSecureContext){
   window.addEventListener('load',()=>{
-   navigator.serviceWorker.register('./catalog-sw.js',{scope:'./',updateViaCache:'none'})
+   navigator.serviceWorker.register('./catalog-sw.js',{scope:'./'})
     .then(reg=>reg.update().catch(()=>{}))
     .catch(error=>console.warn('Instalación sin conexión no disponible:',error?.message));
   });
