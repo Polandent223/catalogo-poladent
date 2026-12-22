@@ -1,0 +1,49 @@
+name: Avisos push POLADENT (piloto privado)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Prueba privada o envio de novedades posterior a la activacion
+        type: choice
+        options: [test, dispatch]
+        required: true
+      confirmation:
+        description: Escribe POLADENT-PUSH para confirmar
+        required: true
+        type: string
+  schedule:
+    - cron: '*/15 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: poladent-push-dispatch
+  cancel-in-progress: false
+jobs:
+  send:
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.confirmation == 'POLADENT-PUSH') || (github.event_name == 'schedule' && vars.POLADENT_PUSH_SCHEDULE == 'enabled')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: firebase-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Autorizar envio sin clave privada permanente
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_PUSH_SA }}
+          project_id: catalogo-poladent
+          create_credentials_file: true
+      - name: Instalar SDK de servidor
+        run: npm install --prefix functions --omit=dev --no-audit --no-fund
+      - name: Verificar lógica de notificación
+        run: node catalog-push-tests.cjs
+      - name: Procesar notificaciones sin imprimir tokens
+        env:
+          MODE: ${{ github.event_name == 'schedule' && 'dispatch' || inputs.mode }}
+        run: node scripts/catalog-push-dispatch.mjs "$MODE"

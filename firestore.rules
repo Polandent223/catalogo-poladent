@@ -11,6 +11,31 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow list, create, update, delete: if false;
     }
+    // Registro voluntario push. Nunca se exponen los tokens a otros clientes.
+    match /catalogPushSubscribers/{uid} {
+      function owns() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'anonymous';
+      }
+      function valid() {
+        return request.resource.data.keys().hasOnly(['token','subscribed_at','updated_at'])
+          && request.resource.data.keys().hasAll(['token','subscribed_at','updated_at'])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() >= 30
+          && request.resource.data.token.size() <= 4096
+          && request.resource.data.subscribed_at is timestamp
+          && request.resource.data.updated_at == request.time;
+      }
+      allow get, delete: if owns();
+      allow list: if false;
+      allow create: if owns() && valid() && request.resource.data.subscribed_at == request.time;
+      allow update: if owns() && valid()
+        && request.resource.data.subscribed_at == resource.data.subscribed_at;
+    }
+    match /catalogPushControl/{id} {
+      // Solo el servicio de confianza usa IAM, no el cliente web.
+      allow read, write: if false;
+    }
     // Eventos de estadísticas. Cualquiera puede registrar una acción estrictamente
     // validada, pero SOLO los administradores pueden leer el historial.
     // Los registros son inmutables: nadie puede editarlos ni borrarlos.

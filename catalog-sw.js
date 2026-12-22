@@ -23,3 +23,32 @@ self.addEventListener('fetch',event=>{
   return (await cache.match(OFFLINE_URL))||Response.error();
  }));
 });
+
+// Mensajería opcional: conserva intacto el comportamiento offline existente.
+// Registrar notificationclick ANTES de cargar el SDK de Messaging.
+importScripts('./catalog-push-config.js','./catalog-push-shared.js');
+if(self.POLADENT_PUSH?.enabled && self.POLADENT_PUSH.vapidKey){
+ self.addEventListener('notificationclick',event=>{
+  const target=self.POLADENT_PUSH_SHARED.destination(event.notification.data,self.registration.scope);
+  if(!target)return;
+  event.stopImmediatePropagation();
+  event.notification.close();
+  event.waitUntil((async()=>{
+   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+   for(const client of windows){
+    const url=new URL(client.url);
+    if(url.origin===BASE.origin&&(url.pathname===BASE.pathname||url.pathname===BASE.pathname+'index.html')){
+     try{const opened=await client.navigate(target);if(opened){await opened.focus();return;}}catch{}
+    }
+   }
+   await self.clients.openWindow(target);
+  })());
+ });
+ importScripts('https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js',
+               'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js');
+ firebase.initializeApp(self.POLADENT_PUSH.firebase);
+ firebase.messaging().onBackgroundMessage(payload=>{
+  const message=self.POLADENT_PUSH_SHARED.notification(payload.data,self.registration.scope);
+  if(message)return self.registration.showNotification(message.title,message.options);
+ });
+}

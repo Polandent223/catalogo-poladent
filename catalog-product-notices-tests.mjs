@@ -35,4 +35,6 @@ assert.ok(news.includes("getDoc(doc(db,'catalogPublic','_catalog_contacts'))"),'
 assert.ok(news.includes("dialog.showModal()"),'El visitante puede consultar novedades.');
 assert.ok(!news.includes('requestPermission(')&&!news.includes('subscribe('),
  'No pedir permiso push sin emisor seguro real.');
-console.log('Tres modalidades de avisos y bandeja de Novedades: OK; push remoto pendiente de servicio seguro.');
+assert.ok(catalog.includes('id="catalog-push-controls" hidden'),'Registro push voluntario oculto hasta verificar configuración.');
+assert.ok(read('catalog-push.js').includes('Notification.requestPermission()'),'El permiso se pide desde la acción voluntaria de avisos.');
+console.log('Tres modalidades de avisos y bandeja de Novedades: OK; envío remoto separado y controlado.');
