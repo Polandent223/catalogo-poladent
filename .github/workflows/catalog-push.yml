@@ -5,7 +5,7 @@ on:
       mode:
         description: Prueba privada o envio de novedades posterior a la activacion
         type: choice
-        options: [test, dispatch]
+        options: [test, test-general, dispatch]
         required: true
       confirmation:
         description: Escribe POLADENT-PUSH para confirmar

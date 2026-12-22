@@ -2,6 +2,7 @@
 // Nunca publica tokens, claves privadas ni datos de suscriptores en logs o Git.
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
+import {validGeneralNotice} from '../catalog-general-notices.js';
 const require=createRequire(new URL('../functions/package.json',import.meta.url));
 const {initializeApp,applicationDefault}=require('firebase-admin/app');
 const {getFirestore,FieldValue}=require('firebase-admin/firestore');
@@ -21,6 +22,9 @@ function message(product,id,event,test=false){
    title:(test?'Prueba de avisos: ':'')+String(product.name).trim().slice(0,150),
    brand:String(product.brand).trim().slice(0,80),
    product_id:id,event_id:event};
+}
+function generalMessage(notice,event){
+ return {kind:'poladent-general-notice',title:notice.title.trim(),body:notice.body.trim(),event_id:event};
 }
 async function product(id){
  if(!validId(id))return null;
@@ -55,6 +59,15 @@ async function send(data,docs){
 async function main(){
  const config=(await control.doc('settings').get()).data()||{};
  const mode=process.argv[2];
+ if(mode==='test-general'){
+  if(!validId(config.test_uid))throw new Error('Falta el dispositivo privado.');
+  const subscriber=await subscribers.doc(config.test_uid).get();
+  if(!subscriber.exists)throw new Error('Falta el registro de prueba.');
+  const result=await send(generalMessage({title:'Prueba privada',body:'Este comunicado de POLADENT es solo una prueba.'},'test-general-'+Date.now()),[subscriber]);
+  console.log('Prueba privada general:',result);
+  if(result.sent!==1||result.failed!==0)throw new Error('FCM no aceptó el comunicado de prueba.');
+  return;
+ }
  if(mode==='test'){
   if(!validId(config.test_uid)||!validId(config.test_product_id))
    throw new Error('Faltan el dispositivo privado y el producto de prueba.');
@@ -70,27 +83,34 @@ async function main(){
  if(config.enabled!==true){console.log('Servicio desactivado. Sin envíos.');return;}
  const activated=date(config.activated_at);
  if(!activated||activated>Date.now())throw new Error('Fecha de activación inválida.');
- const feed=(await db.doc('catalogPublic/_catalog_contacts').get()).data()?.new_product_notices;
- const notices=(Array.isArray(feed)?feed:[]).filter(n=>n&&validId(n.id)&&date(n.created_at)>activated&&date(n.created_at)<=Date.now()+300000)
-  .slice(0,20).sort((a,b)=>date(a.created_at)-date(b.created_at));
+ const feed=(await db.doc('catalogPublic/_catalog_contacts').get()).data()||{};
+ const productNotices=(Array.isArray(feed.new_product_notices)?feed.new_product_notices:[]).filter(n=>n&&validId(n.id)).slice(0,20).map(n=>({...n,kind:'product'}));
+ const generalNotices=(Array.isArray(feed.general_notices)?feed.general_notices:[]).filter(validGeneralNotice).slice(0,20);
+ const notices=[...productNotices,...generalNotices].filter(n=>date(n.created_at)>activated&&date(n.created_at)<=Date.now()+300000)
+  .sort((a,b)=>date(a.created_at)-date(b.created_at));
  for(const n of notices){
-  const event=digest(n.id+'|'+n.created_at),record=control.doc('event_'+event);
+  const event=digest((n.kind==='general'?'general|':'')+n.id+'|'+n.created_at),record=control.doc('event_'+event);
   const prior=await record.get();
   if(prior.exists)continue;
-  const p=await product(n.id);
-  if(!p)continue; // No promocionar un artículo oculto, borrado o agotado.
+  let data;
+  if(n.kind==='general')data=generalMessage(n,event);
+  else{
+   const p=await product(n.id);
+   if(!p)continue; // No promocionar un artículo oculto, borrado o agotado.
+   data=message(p,n.id,event);
+  }
   const audience=await subscribers.limit(MAX_SUBSCRIBERS+1).get();
   if(audience.size>MAX_SUBSCRIBERS)throw new Error('Límite piloto alcanzado: ampliar tras revisar cuota y privacidad.');
   const eligible=audience.docs.filter(d=>d.data().subscribed_at?.toMillis?.()<=date(n.created_at));
   // Reclamar antes de enviar: impide repetir promociones por ejecución duplicada.
   const claimed=await db.runTransaction(async t=>{
    if((await t.get(record)).exists)return false;
-   t.create(record,{state:'started',started_at:stamp(),product_id:n.id});
+   t.create(record,{state:'started',started_at:stamp(),notice_kind:n.kind,...(n.kind==='product'?{product_id:n.id}:{general_id:n.id})});
    return true;
   });
   if(!claimed)continue;
   try{
-   const result=await send(message(p,n.id,event),eligible);
+   const result=await send(data,eligible);
    await record.update({state:'completed',finished_at:stamp(),...result});
    console.log('Aviso procesado:',result);
   }catch(e){
