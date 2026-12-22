@@ -11,7 +11,9 @@ function render(){
  button.textContent=on()?'Desactivar avisos en el teléfono':'Activar avisos en el teléfono';
 }
 async function setup(){
- if(!settings?.enabled || !settings.vapidKey || !group)return;
+ const pilot=settings?.pilot===true&&!settings.enabled;
+ const pilotAccess=pilot&&(new URL(location.href).searchParams.get('pushpilot')==='1'||on());
+ if((!settings?.enabled&&!pilotAccess) || !settings.vapidKey || !group)return;
  group.hidden=false;
  const note=document.querySelector('.catalog-news-footnote');
  if(note)note.textContent='El envío al teléfono requiere activar los avisos de este dispositivo.';
@@ -48,7 +50,13 @@ async function setup(){
   const existing=await getDoc(ref);
   const fields={token,updated_at:serverTimestamp()};
   if(!existing.exists())fields.subscribed_at=serverTimestamp();
-  await setDoc(ref,fields,{merge:true});
+  try{await setDoc(ref,fields,{merge:true});}catch(error){
+   if(pilot&&error?.code==='permission-denied'){
+    explain('Dispositivo de prueba preparado. Copia este código para autorizarlo: '+user.uid);
+    return;
+   }
+   throw error;
+  }
   localStorage.setItem(intent,'yes');
   localStorage.setItem(synced,String(Date.now()));
   explain('Avisos activados en este dispositivo.');
@@ -76,7 +84,7 @@ async function setup(){
  }
  render();
  button.disabled=false;
- explain(on()?'Comprobando el registro del dispositivo…':'Recibe novedades de productos aun cuando la app esté cerrada.');
+ explain(on()?'Comprobando el registro del dispositivo…':pilot?'Prueba privada de avisos de POLADENT. No se enviarán promociones masivas.':'Recibe novedades de productos aun cuando la app esté cerrada.');
  button.onclick=async()=>{
   button.disabled=true;
   try{

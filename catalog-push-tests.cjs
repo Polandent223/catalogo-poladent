@@ -17,5 +17,6 @@ assert.equal(destination({...n.options.data,url:'https://catalogopoladent.com/ad
 assert.equal(destination({...n.options.data,url:'https://catalogopoladent.com/?catalogo=1#producto=../admin.html'},scope),null);
 vm.runInContext(fs.readFileSync('catalog-push-config.js','utf8'),context);
 assert.equal(typeof context.POLADENT_PUSH.enabled,'boolean');
-if(context.POLADENT_PUSH.enabled)assert.match(context.POLADENT_PUSH.vapidKey,/^[A-Za-z0-9_-]{80,100}$/);
+assert.equal(typeof context.POLADENT_PUSH.pilot,'boolean');
+if(context.POLADENT_PUSH.enabled||context.POLADENT_PUSH.pilot)assert.match(context.POLADENT_PUSH.vapidKey,/^[A-Za-z0-9_-]{80,100}$/);
 console.log('Pruebas locales de notificación y URL aprobadas.');

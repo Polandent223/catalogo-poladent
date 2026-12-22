@@ -27,7 +27,7 @@ self.addEventListener('fetch',event=>{
 // Mensajería opcional: conserva intacto el comportamiento offline existente.
 // Registrar notificationclick ANTES de cargar el SDK de Messaging.
 importScripts('./catalog-push-config.js','./catalog-push-shared.js');
-if(self.POLADENT_PUSH?.enabled && self.POLADENT_PUSH.vapidKey){
+if((self.POLADENT_PUSH?.enabled || self.POLADENT_PUSH?.pilot) && self.POLADENT_PUSH.vapidKey){
  self.addEventListener('notificationclick',event=>{
   const target=self.POLADENT_PUSH_SHARED.destination(event.notification.data,self.registration.scope);
   if(!target)return;

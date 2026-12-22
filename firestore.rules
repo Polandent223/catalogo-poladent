@@ -17,6 +17,14 @@ service cloud.firestore {
         return request.auth != null && request.auth.uid == uid
           && request.auth.token.firebase.sign_in_provider == 'anonymous';
       }
+      // Registro cerrado por defecto. En piloto solo se permite el UID autorizado.
+      function registrationAllowed() {
+        let path = /databases/$(database)/documents/catalogPushControl/settings;
+        return exists(path) && (
+          (get(path).data.enabled == true && get(path).data.registration_enabled == true)
+          || (get(path).data.enabled == false && get(path).data.test_uid == uid)
+        );
+      }
       function valid() {
         return request.resource.data.keys().hasOnly(['token','subscribed_at','updated_at'])
           && request.resource.data.keys().hasAll(['token','subscribed_at','updated_at'])
@@ -28,8 +36,8 @@ service cloud.firestore {
       }
       allow get, delete: if owns();
       allow list: if false;
-      allow create: if owns() && valid() && request.resource.data.subscribed_at == request.time;
-      allow update: if owns() && valid()
+      allow create: if owns() && registrationAllowed() && valid() && request.resource.data.subscribed_at == request.time;
+      allow update: if owns() && registrationAllowed() && valid()
         && request.resource.data.subscribed_at == resource.data.subscribed_at;
     }
     match /catalogPushControl/{id} {

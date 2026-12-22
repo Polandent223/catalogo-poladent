@@ -14,6 +14,11 @@ try{
  await assertFails(setDoc(doc(publicDb,'catalogPushSubscribers','push-first'),payload()));
  await assertFails(setDoc(doc(second,'catalogPushSubscribers','push-first'),payload()));
  await assertFails(setDoc(doc(admin,'catalogPushSubscribers','chief'),payload()));
+ await assertFails(setDoc(own,payload())); // Falta configuración: cerrado.
+ await env.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'catalogPushControl','settings'),{enabled:false,test_uid:'push-first'});
+ });
+ await assertFails(setDoc(doc(second,'catalogPushSubscribers','push-second'),payload()));
  await assertFails(setDoc(own,{...payload(),phone:'1234'}));
  await assertFails(setDoc(own,{...payload(),token:'short'}));
  await assertSucceeds(setDoc(own,payload()));
@@ -25,7 +30,17 @@ try{
  await assertFails(updateDoc(own,{subscribed_at:serverTimestamp(),updated_at:serverTimestamp()}));
  await assertSucceeds(updateDoc(own,{token:'new-token-'.repeat(8),updated_at:serverTimestamp()}));
  await assertFails(deleteDoc(doc(second,'catalogPushSubscribers','push-first')));
- await assertSucceeds(deleteDoc(own));
+ await env.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'catalogPushControl','settings'),{enabled:true,registration_enabled:false});
+ });
+ await assertFails(updateDoc(own,{token:'paused-token-'.repeat(8),updated_at:serverTimestamp()}));
+ await assertSucceeds(deleteDoc(own)); // La baja se mantiene disponible tras cerrar registros.
+ await assertFails(setDoc(doc(second,'catalogPushSubscribers','push-second'),payload()));
+ await env.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'catalogPushControl','settings'),{enabled:true,registration_enabled:true});
+ });
+ await assertSucceeds(setDoc(doc(second,'catalogPushSubscribers','push-second'),payload()));
+ await assertSucceeds(deleteDoc(doc(second,'catalogPushSubscribers','push-second')));
  await assertFails(setDoc(doc(first,'catalogPushControl','settings'),{enabled:true}));
  await assertFails(getDoc(doc(admin,'catalogPushControl','settings')));
  console.log('Aislamiento de registros de avisos, validación y baja voluntaria: OK.');
