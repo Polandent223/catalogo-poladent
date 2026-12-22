@@ -110,12 +110,12 @@ function render(){
 }
 async function announceProduct(p){
  if(busy||p.status!=='available')return;
- if(!confirm('¿Publicar «'+p.name+'» en las Novedades de POLADENT? Esto no envía todavía una notificación push al teléfono.'))return;
+ if(!confirm('¿Publicar «'+p.name+'» en las Novedades de POLADENT? Si el envío push está habilitado, el aviso se pondrá en cola para los dispositivos inscritos.'))return;
  lock(true);
  try{
   await publishProductNotice(p.id);
   $('#product-notice-feedback').textContent='Novedad publicada en el catálogo: '+p.name+'.';
-  tell('Aviso publicado en Novedades. No se ha enviado push al dispositivo.');
+  tell('Aviso publicado en Novedades. La publicación no confirma la entrega al dispositivo.');
  }catch(error){
   $('#product-notice-feedback').textContent='No se publicó el aviso: '+error.message;
   tell('No se pudo publicar la novedad: '+error.message,true);
@@ -177,7 +177,7 @@ $('#customer-portal-switch').addEventListener('change',async event=>{
 $('#login-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;tell('Entrando…');showDiagnostic(null);try{await login($('#email').value.trim(),$('#password').value);$('#password').value='';await showWorkspace()}catch(err){tell(readableLoginError(err),true);showDiagnostic(err)}finally{button.disabled=false}};
 $('#logout').onclick=async()=>{try{await logout()}finally{location.reload()}};$('#new-product').onclick=clear;$('#cancel-edit').onclick=clear;$('#admin-search').oninput=()=>{visibleLimit=24;render()};$('#admin-status-filter').onchange=()=>{visibleLimit=24;render()};$('#admin-more').onclick=()=>{visibleLimit+=24;render()};
 form.onsubmit=async e=>{e.preventDefault();if(busy)return;const name=$('#name').value.trim(),brand=$('#brand').value.trim();if(!name||!brand){tell('Escribe el nombre y la marca.',true);return}const file=$('#image-file').files[0],imageUrl=$('#image-url').value.trim();if(imageUrl&&!validImage(imageUrl)){tell('Indica una dirección HTTPS válida para la foto.',true);return}if(!editing&&!file&&!imageUrl){tell('Selecciona una imagen o pega su enlace.',true);return}lock(true);let uploaded=null,saved=false;try{tell('Guardando producto…');if(file)uploaded=await uploadImage(file);const body={name,brand,description:$('#description').value.trim(),area_id:$('#product-area').value,status:$('#status').value,price_usd:$('#price-usd').value.trim()||null,sort_order:Number($('#sort-order').value)||0,notification_mode:$('#notification-mode').value,image_url:uploaded?.url||imageUrl||editing?.image_url||'',image_path:uploaded?.path||(imageUrl&&imageUrl!==editing?.image_url?null:editing?.image_path)||null,source_key:editing?.source_key||null};const id=editing?.id;await saveProduct(id,body);saved=true;clear();await refresh();tell('Producto guardado. '+(!id&&body.status==='available'&&body.notification_mode==='automatic'
- ?'Novedad publicada automáticamente dentro del catálogo. El push al teléfono aún no está habilitado.'
+ ?'Novedad publicada automáticamente. La entrega al teléfono depende del servicio y del permiso del dispositivo.'
  :'Ya está actualizado para tus clientes.'))}catch(err){tell(saved?'El producto se guardó, pero no pudimos actualizar la lista. Recarga la página.':err.message,true);if(uploaded&&!saved){try{await removeImage(uploaded.path)}catch(cleanupError){tell('No se guardó el producto y también falló la limpieza de su imagen. Revisa Cloudinary. Detalle: '+cleanupError.message,true)}}}finally{lock(false)}};
 async function removeProduct(p){if(busy||!confirm('¿Eliminar «'+p.name+'»? Puedes marcarlo como agotado u ocultarlo si prefieres conservarlo.'))return;lock(true);try{const result=await deleteProduct(p);if(editing?.id===p.id)clear();await refresh();if(result?.pendingCleanup)tell('El producto desapareció del catálogo, PERO la fotografía no se eliminó de Cloudinary. Se guardó una tarea pendiente. Pulsa «Reintentar eliminación de fotografías». Detalle: '+result.error,true);else if(result?.imageDeleted)tell('Producto eliminado y fotografía borrada de Cloudinary.');else tell('Producto eliminado del catálogo.')}catch(e){tell(e.message,true)}finally{lock(false)}}
 $('#retry-image-cleanup').onclick=async()=>{if(busy)return;lock(true);tell('Intentando eliminar las fotografías pendientes…');try{const result=await retryImageCleanups();await refresh();if(result.failures.length){tell('Se eliminaron '+result.deleted+' fotografía(s), pero '+result.failures.length+' siguen pendientes. '+result.failures[0].error,true)}else tell('Limpieza completada: '+result.deleted+' fotografía(s) eliminada(s) de Cloudinary.')}catch(error){tell(error.message,true)}finally{lock(false)}};

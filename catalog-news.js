@@ -52,7 +52,7 @@ async function load(){
    x&&/^[A-Za-z0-9_-]{1,140}$/.test(String(x.id||''))&&
    typeof x.title==='string'&&typeof x.brand==='string'&&typeof x.created_at==='string'
   ).slice(0,20);
-  render();status.textContent='Avisos publicados en el catálogo. No son mensajes push al teléfono.';
+  render();status.textContent='Avisos publicados en el catálogo.';
  }catch(error){
   console.warn('Novedades de POLADENT no disponibles:',error.message);
   status.textContent='No pudimos actualizar las novedades. Vuelve a intentarlo.';
