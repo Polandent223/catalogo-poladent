@@ -11,6 +11,7 @@ import {cleanUSD} from './catalog-pricing.js';
 import {buildPublicPriceIndex,upsertRecentPublicProducts} from './catalog-live-pricing.js?v=20261201-productos-rapidos1';
 import {adjustedPriceUSD} from './price-bulk.js';
 import {noticeMode,makeProductNotice,mergeProductNotices} from './catalog-product-notices.js';
+import {makeGeneralNotice,mergeGeneralNotices} from './catalog-general-notices.js';
 import {brandKey,planBrandRename} from './brand-management.js';
 
 const cfg = window.CATALOGO_FIREBASE || {};
@@ -393,6 +394,19 @@ export async function publishProductNotice(id){
   tx.set(productRef,{notification_last_announced_at:announcement.created_at},{merge:true});
  });
  return true;
+}
+// Solo administradores; publicar no equivale a entrega push.
+export async function publishGeneralNotice(title,body){
+ await adminCheck();
+ const notice=makeGeneralNotice(doc(collection(db,'catalogPublic')).id,title,body);
+ const ref=doc(db,'catalogPublic',CONTACTS_DOC);
+ await runTransaction(db,async tx=>{
+  const snapshot=await tx.get(ref);
+  tx.set(ref,{kind:'contact_settings',status:'available',
+   general_notices:mergeGeneralNotices(snapshot.exists()?snapshot.data().general_notices:[],notice)
+  },{merge:true});
+ });
+ return notice.id;
 }
 // El borrado del registro y el archivo son operaciones diferentes.
 // Guardamos una tarea de limpieza en Firestore ANTES de borrar la ficha para

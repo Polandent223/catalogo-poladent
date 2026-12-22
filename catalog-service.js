@@ -1,7 +1,7 @@
 // Mantiene funcionando la edición con Supabase y permite adoptar Firebase sin afectar GitHub Pages.
 const firebaseConfig = window.CATALOGO_FIREBASE || {};
 const usingFirebase = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
-const client = await import(usingFirebase ? './firebase-client.js?v=20261221-avisos1' : './data-client.js');
+const client = await import(usingFirebase ? './firebase-client.js?v=20261222-avisos-generales1' : './data-client.js');
 
 export const configured = client.configured;
 export const signedIn = client.signedIn;
@@ -29,6 +29,10 @@ export async function saveProduct(id, body) {
 export async function publishProductNotice(productId){
  if(!usingFirebase)throw Error('Los avisos requieren Firebase configurado.');
  return client.publishProductNotice(productId);
+}
+export async function publishGeneralNotice(title,body){
+ if(!usingFirebase)throw Error('Los avisos generales requieren Firebase configurado.');
+ return client.publishGeneralNotice(title,body);
 }
 export async function deleteProduct(product) {
   if (usingFirebase) return client.deleteProduct(product);

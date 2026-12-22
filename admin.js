@@ -1,4 +1,4 @@
-import{configured,login,logout,listProducts,getStorefrontSettings,listAdminOverview,uploadImage,validImage,saveProduct,publishProductNotice,deleteProduct,importProducts,removeImage,adminCheck,restoreSession,retryImageCleanups,getCustomerPortalAdminHealth,saveCustomerPortalEnabled}from'./catalog-service.js?v=20261221-avisos1';
+import{configured,login,logout,listProducts,getStorefrontSettings,listAdminOverview,uploadImage,validImage,saveProduct,publishProductNotice,publishGeneralNotice,deleteProduct,importProducts,removeImage,adminCheck,restoreSession,retryImageCleanups,getCustomerPortalAdminHealth,saveCustomerPortalEnabled}from'./catalog-service.js?v=20261222-avisos-generales1';
 import{initBulkImport}from'./bulk-import.js';
 import{filterAdminProducts}from'./admin-product-filters.js';
 const $=s=>document.querySelector(s),message=$('#admin-message'),form=$('#product-form');let products=[],editing=null,busy=false,visibleLimit=24,productAreas=[];
@@ -121,6 +121,23 @@ async function announceProduct(p){
   tell('No se pudo publicar la novedad: '+error.message,true);
  }finally{lock(false)}
 }
+$('#general-notice-form').onsubmit=async event=>{
+ event.preventDefault();
+ if(busy)return;
+ const title=$('#general-notice-title').value.trim(),body=$('#general-notice-body').value.trim();
+ if(!title||!body){tell('Completa el título y el mensaje.',true);return;}
+ if(!confirm('¿Publicar este comunicado en las Novedades públicas de POLADENT? Si el servicio push está habilitado se pondrá en cola para los dispositivos inscritos.'))return;
+ lock(true);
+ try{
+  await publishGeneralNotice(title,body);
+  $('#general-notice-form').reset();
+  $('#product-notice-feedback').textContent='Comunicado publicado en Novedades: '+title+'.';
+  tell('Comunicado publicado. La publicación no confirma entrega al teléfono.');
+ }catch(error){
+  $('#product-notice-feedback').textContent='No se publicó el comunicado: '+error.message;
+  tell('No se pudo publicar: '+error.message,true);
+ }finally{lock(false);}
+};
 function clear(){editing=null;form.reset();$('#product-id').value='';$('#editor-title').textContent='Nuevo producto';$('#notification-mode').value='none'}
 function editProduct(p){editing=p;fillAreaOptions();if(p.area_id&&!productAreas.some(a=>a.id===p.area_id)){const option=document.createElement('option');option.value=p.area_id;option.textContent='Área anterior: '+p.area_id;$('#product-area').append(option);}$('#product-area').value=p.area_id||'';$('#product-id').value=p.id;for(const key of ['name','brand','description','status'])$('#'+key).value=p[key]||'';$('#sort-order').value=p.sort_order;$('#notification-mode').value=p.notification_mode||'none';$('#price-usd').value=p.price_usd??'';$('#image-file').value='';$('#image-url').value=p.image_path?'':p.image_url;$('#editor-title').textContent='Editar producto';form.scrollIntoView({behavior:'smooth'})}
 async function showWorkspace(){
