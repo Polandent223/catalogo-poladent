@@ -40,10 +40,12 @@ jobs:
           project_id: catalogo-poladent
           create_credentials_file: true
       - name: Instalar SDK de servidor
-        run: npm install --prefix functions --omit=dev --no-audit --no-fund
+        run: npm install --prefix functions --omit=dev --no-save --no-audit --no-fund firebase@12.19.0
       - name: Verificar lógica de notificación
         run: node catalog-push-tests.cjs
       - name: Procesar notificaciones sin imprimir tokens
         env:
           MODE: ${{ github.event_name == 'schedule' && 'dispatch' || inputs.mode }}
+          PUSH_AUTH_EMAIL: ${{ secrets.PUSH_AUTH_EMAIL }}
+          PUSH_AUTH_PASSWORD: ${{ secrets.PUSH_AUTH_PASSWORD }}
         run: node scripts/catalog-push-dispatch.mjs "$MODE"

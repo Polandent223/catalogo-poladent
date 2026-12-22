@@ -11,6 +11,20 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow list, create, update, delete: if false;
     }
+    // Identidad de envío dedicada, sin privilegios IAM sobre Firestore.
+    function pushDispatcher() {
+      let path = /databases/$(database)/documents/catalogPushControl/settings;
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && exists(path) && get(path).data.dispatcher_uid == request.auth.uid;
+    }
+    function pushDispatchEnabled() {
+      return get(/databases/$(database)/documents/catalogPushControl/settings).data.enabled == true;
+    }
+    function pushDispatcherSubscriber(uid) {
+      let settings = get(/databases/$(database)/documents/catalogPushControl/settings).data;
+      return pushDispatcher() && (settings.enabled == true || (settings.enabled == false && settings.test_uid == uid));
+    }
     // Registro voluntario push. Nunca se exponen los tokens a otros clientes.
     match /catalogPushSubscribers/{uid} {
       function owns() {
@@ -34,15 +48,34 @@ service cloud.firestore {
           && request.resource.data.subscribed_at is timestamp
           && request.resource.data.updated_at == request.time;
       }
-      allow get, delete: if owns();
-      allow list: if false;
+      allow get, delete: if owns() || pushDispatcherSubscriber(uid);
+      allow list: if pushDispatcher() && pushDispatchEnabled() && request.query.limit <= 201;
       allow create: if owns() && registrationAllowed() && valid() && request.resource.data.subscribed_at == request.time;
       allow update: if owns() && registrationAllowed() && valid()
         && request.resource.data.subscribed_at == resource.data.subscribed_at;
     }
     match /catalogPushControl/{id} {
-      // Solo el servicio de confianza usa IAM, no el cliente web.
-      allow read, write: if false;
+      function eventId() { return id.matches('event_[a-f0-9]{40}'); }
+      function validEvent() {
+        let d = request.resource.data;
+        return d.state == 'started' && d.started_at == request.time
+          && ((d.notice_kind == 'product' && d.keys().hasOnly(['state','started_at','notice_kind','product_id'])
+            && d.product_id is string && d.product_id.matches('[A-Za-z0-9_-]{1,140}'))
+          || (d.notice_kind == 'general' && d.keys().hasOnly(['state','started_at','notice_kind','general_id'])
+            && d.general_id is string && d.general_id.matches('[A-Za-z0-9_-]{1,140}')));
+      }
+      function validCompletion() {
+        let d = request.resource.data;
+        return resource.data.state == 'started' && d.finished_at == request.time &&
+          ((d.state == 'completed' && d.diff(resource.data).affectedKeys().hasOnly(['state','finished_at','sent','failed'])
+            && d.sent is int && d.sent >= 0 && d.failed is int && d.failed >= 0 && d.sent + d.failed <= 200)
+          || (d.state == 'failed' && d.diff(resource.data).affectedKeys().hasOnly(['state','finished_at','error_code'])
+            && d.error_code is string && d.error_code.size() <= 70));
+      }
+      allow get: if pushDispatcher() && (id == 'settings' || (eventId() && pushDispatchEnabled()));
+      allow create: if eventId() && pushDispatcher() && pushDispatchEnabled() && validEvent();
+      allow update: if eventId() && pushDispatcher() && pushDispatchEnabled() && validCompletion();
+      allow list, delete: if false;
     }
     // Eventos de estadísticas. Cualquiera puede registrar una acción estrictamente
     // validada, pero SOLO los administradores pueden leer el historial.
