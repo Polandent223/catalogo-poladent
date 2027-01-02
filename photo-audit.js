@@ -1,6 +1,6 @@
 // Auditoría privada de las fichas importadas y ocultas. No escribe en Firebase
 // ni cambia estados, precios o fotografías. No descarga datos contables.
-import {imageBitmapFor} from './photo-studio-render.js?v=20270102-fotos2';
+import {imageBitmapFor} from './photo-studio-render.js?v=20270102-fotos3';
 export const eligiblePhotoProducts=products=>products.filter(p=>p.status==='hidden'&&p.axiloop_barcode);
 export function alphaProfile(data){
  let transparent=0,opaque=0;
