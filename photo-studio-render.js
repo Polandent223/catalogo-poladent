@@ -2,16 +2,16 @@
 // Ninguna imagen se publica desde este módulo.
 export const DEFAULT_LAYOUT={scale:.76,anchor:.92};
 const MAX_BYTES=20*1024*1024;
-export async function imageBitmapFor(source){
+export async function imageBitmapFor(source,{signal}={}){
  let blob=source;
  if(typeof source==='string'){
   const url=new URL(source,location.href);
   if(url.protocol!=='https:'&&url.origin!==location.origin)throw Error('Se requiere un enlace HTTPS.');
-  const result=await fetch(url.href,{credentials:'omit',mode:'cors'});
+  const result=await fetch(url.href,{credentials:'omit',mode:'cors',signal});
   if(!result.ok)throw Error('No se pudo abrir la imagen. Comprueba el enlace.');
   blob=await result.blob();
  }
- if(!blob||blob.size>MAX_BYTES||!['image/png','image/webp','image/jpeg'].includes(blob.type))throw Error('Formato o tamaño no compatible (PNG, WebP o JPEG, hasta 20 MB).');
+ if(!blob||blob.size>MAX_BYTES||!['image/png','image/webp','image/jpeg','image/avif'].includes(blob.type))throw Error('Formato o tamaño no compatible (PNG, WebP, JPEG o AVIF, hasta 20 MB).');
  const bitmap=await createImageBitmap(blob);
  if(bitmap.width<20||bitmap.height<20||bitmap.width*bitmap.height>40000000){bitmap.close();throw Error('Dimensiones de imagen inválidas.');}
  return bitmap;
