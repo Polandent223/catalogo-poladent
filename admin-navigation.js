@@ -3,6 +3,7 @@
 const PATHS=[
   ['admin.html','Productos','package'],
   ['precios.html','Precios USD / BCV','badge-dollar-sign'],
+  ['inventario-sync.html','Sincronización de inventario','package'],
   ['marcas.html','Marcas','tags'],
   ['portada.html','Portada','image'],
   ['diseno.html','Diseño','palette'],
@@ -274,3 +275,4 @@ function init(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
 else init();
+
