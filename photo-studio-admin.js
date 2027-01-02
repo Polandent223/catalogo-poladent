@@ -1,18 +1,18 @@
-import {configured,adminCheck,restoreSession,login,logout,listAdminOverview,uploadImage,getPhotoTemplate,savePhotoTemplate,savePreparedProductPhoto} from './firebase-client.js?v=20270102-fotos1';
-import {DEFAULT_LAYOUT,prepareBackground,prepareTransparent,prepareLightBackground,composePhoto,imageFile} from './photo-studio-render.js?v=20270102-fotos3';
-import {eligiblePhotoProducts,inspectPhoto} from './photo-audit.js?v=20270102-fotos3';
+import {configured,adminCheck,restoreSession,login,logout,listAdminOverview,uploadImage,getPhotoTemplate,savePhotoTemplate,savePreparedProductPhoto} from './firebase-client.js?v=20270102-camera1';
+import {DEFAULT_LAYOUT,prepareBackground,prepareTransparent,prepareLightBackground,prepareAutomaticPhoto,composePhoto,imageFile} from './photo-studio-render.js?v=20270102-camera1';
+import {eligiblePhotoProducts,inspectPhoto} from './photo-audit.js?v=20270102-camera1';
 const $=s=>document.querySelector(s);
 const message=(s,error=false)=>{$('#photo-message').textContent=s;$('#photo-message').className=error?'sync-error':'';};
 const batchMessage=s=>$('#photo-batch-status').textContent=s;
 const productLabel=p=>p.name+' · '+p.brand+(p.axiloop_barcode?' · '+p.axiloop_barcode:'');
-let products=[],template=null,background=null,pendingBackground=null,pendingURL='',current=null,foreground=null,cutoutRef=null,busy=false,rows=[],limit=30,batchCurrent=null,taskToken=0;
+let products=[],template=null,background=null,pendingBackground=null,pendingURL='',current=null,foreground=null,cutoutRef=null,busy=false,rows=[],limit=30,batchCurrent=null,taskToken=0,newOriginal=null,newPhotoURL="",cameraLoading=false;
 const layout=()=>({scale:Number($('#photo-scale').value)/100,anchor:Number($('#photo-anchor').value)/100});
 const validURL=v=>typeof v==='string'&&/^https:\/\//.test(v);
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
 function updateControls(){
  $('#photo-save-background').disabled=busy||!pendingBackground;
  $('#photo-cancel-background').disabled=busy||!pendingBackground;
- $('#photo-save').disabled=busy||!current||!foreground||!template||!background||!!pendingBackground;
+ $('#photo-save').disabled=busy||!current||!foreground||!template||!background||!!pendingBackground||cameraLoading||!!newOriginal&&!$('#studio-camera-review').checked;
  $('#photo-load-saved').disabled=busy||!validURL(current?.photo_cutout_url);
  $('#photo-use-current').disabled=busy||!validURL(current?.image_url);
  $('#photo-cut-light').disabled=busy||!validURL(current?.image_url);
@@ -41,8 +41,40 @@ function updateProductList(keep=current?.id||''){
  for(const p of matched)dropdown.add(new Option(productLabel(p),p.id));
  if(keep&&matched.some(p=>p.id===keep))dropdown.value=keep;
 }
+function resetStudioCamera(){
+ if(newPhotoURL)URL.revokeObjectURL(newPhotoURL);
+ newPhotoURL='';newOriginal=null;cameraLoading=false;
+ $('#studio-camera').value='';$('#studio-gallery').value='';$('#studio-camera-review').checked=false;
+ $('#studio-camera-review-wrap').hidden=true;$('#studio-camera-clear').hidden=true;$('#studio-camera-status').textContent='';
+ $('#studio-original-caption').textContent='Fotografía actual';
+}
+function restoreCurrentImage(){
+ const img=$('#photo-current');if(validURL(current?.image_url))img.src=current.image_url;else img.removeAttribute('src');
+}
+async function pickStudioPhoto(input){
+ const file=input.files[0];if(!file||!current||busy)return;
+ resetStudioCamera();const token=++taskToken;batchCurrent=null;foreground=null;cutoutRef=null;cameraLoading=true;
+ newPhotoURL=URL.createObjectURL(file);$('#photo-current').src=newPhotoURL;$('#studio-original-caption').textContent='Nueva foto original';
+ $('#studio-camera-clear').hidden=false;$('#studio-camera-status').textContent='Preparando recorte y fondo Poladent…';drawPreview();updateControls();
+ try{
+  const p=await prepareAutomaticPhoto(file);if(token!==taskToken)return;
+  foreground=p.cutout;newOriginal=p.original;
+  // Vista de la foto original decodificada (también en formatos que el navegador pueda leer).
+  $('#photo-current').src=p.original.toDataURL('image/jpeg',.92);
+  $('#photo-scale').value=Math.round(p.layout.scale*100);$('#photo-anchor').value=Math.round(p.layout.anchor*100);
+  $('#studio-camera-review-wrap').hidden=false;drawPreview();
+  $('#studio-camera-status').textContent='Vista previa lista. Comprueba bordes, colores y etiquetas antes de guardar.';
+ }catch(e){
+  if(token!==taskToken)return;
+  foreground=null;newOriginal=null;$('#studio-camera-status').textContent='No se generó un recorte seguro. '+e.message;drawPreview();
+ }finally{if(token===taskToken){cameraLoading=false;updateControls();}}
+}
+$('#studio-camera').onchange=()=>pickStudioPhoto($('#studio-camera'));
+$('#studio-gallery').onchange=()=>pickStudioPhoto($('#studio-gallery'));
+$('#studio-camera-review').onchange=updateControls;
+$('#studio-camera-clear').onclick=()=>{taskToken++;resetStudioCamera();foreground=null;cutoutRef=null;restoreCurrentImage();drawPreview();updateControls();};
 function selectProduct(p){
- taskToken++;current=p||null;foreground=null;cutoutRef=null;batchCurrent=null;
+ resetStudioCamera();taskToken++;current=p||null;foreground=null;cutoutRef=null;batchCurrent=null;
  $('#photo-detail').hidden=!current;$('#photo-cutout').value='';
  if(current){
   const img=$('#photo-current');
@@ -105,7 +137,7 @@ $('#photo-save-background').onclick=async()=>{
  catch(e){message(e.message,true);}finally{lock(false);}
 };
 async function loadForeground(source,ref=null,light=false){
- const token=++taskToken;foreground=null;cutoutRef=null;drawPreview();updateControls();
+ resetStudioCamera();restoreCurrentImage();const token=++taskToken;foreground=null;cutoutRef=null;drawPreview();updateControls();
  try{const cut=await (light?prepareLightBackground(source):prepareTransparent(source));if(token!==taskToken)return;foreground=cut;cutoutRef=ref;drawPreview();message(light?'Recorte de fondo blanco listo para revisar. Comprueba que no falte ninguna parte del producto.':'Recorte listo. Ajusta el tamaño y revisa antes de guardar.');}
  catch(e){if(token!==taskToken)return;foreground=null;cutoutRef=null;drawPreview();message(e.message,true);}
  finally{updateControls();}
@@ -118,23 +150,24 @@ for(const id of ['#photo-scale','#photo-anchor'])$(id).oninput=()=>{
  drawPreview();
  if(batchCurrent){batchCurrent.layout=layout();batchCurrent.reviewed=!!foreground;$('#photo-batch-confirm').checked=false;renderBatch();}
 };
-async function saveComposition(p,cut,ref,l){
+async function saveComposition(p,cut,ref,l,originalCanvas=null){
  const c=document.createElement('canvas');c.width=c.height=1254;
  composePhoto(c,background,cut,l);
+ const original=originalCanvas?await uploadImage(await imageFile(originalCanvas,'foto-original-'+p.id)):null;
  const savedRef=ref||await uploadImage(await imageFile(cut,'recorte-'+p.id));
  const composite=await uploadImage(await imageFile(c,'poladent-'+p.id));
  // El original y los recortes se conservan. Si la escritura falla, no
  // eliminamos archivos a ciegas (la confirmación de una red puede perderse).
- return savePreparedProductPhoto({id:p.id,expectedURL:p.image_url||'',expectedPath:p.image_path||null,composite,cutout:savedRef,revision:template.revision,layout:l});
+ return savePreparedProductPhoto({id:p.id,expectedURL:p.image_url||'',expectedPath:p.image_path||null,composite,cutout:savedRef,revision:template.revision,layout:l,original});
 }
 async function refreshProducts(){
  products=(await listAdminOverview()).products;updateProductList();initializeAudit();
 }
 $('#photo-save').onclick=async()=>{
- if(busy||!foreground||!current||pendingBackground||!confirm('¿Guardar la fotografía revisada de «'+current.name+'»? Conservaremos el original.'))return;
+ if(busy||!foreground||!current||pendingBackground||cameraLoading||newOriginal&&!$('#studio-camera-review').checked||!confirm('¿Guardar la fotografía revisada de «'+current.name+'»? Conservaremos el original.'))return;
  lock(true);const id=current.id;
  try{
-  await saveComposition(current,foreground,cutoutRef,layout());
+  await saveComposition(current,foreground,cutoutRef,layout(),newOriginal);
   await refreshProducts();selectProduct(products.find(p=>p.id===id));rows=[];renderBatch();message('Fotografía guardada. La original sigue disponible.');
  }catch(e){message('No se pudo confirmar la fotografía: '+e.message,true);}finally{lock(false);}
 };
