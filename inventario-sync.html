@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Sincronización de inventario | POLADENT</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="catalog-style.css">
+<link rel="stylesheet" href="admin-navigation.css">
+<link rel="stylesheet" href="inventory-sync.css?v=20270102-inventario1">
+</head>
+<body>
+<header><a class="brand" href="./">POLADENT<span>CASA DENTAL</span></a><a href="admin.html">← Administrador</a></header>
+<main class="admin-wrap sync-wrap">
+<h1>Sincronización de inventario</h1>
+<p>Importa el respaldo de Axiloop. Revisa los cambios antes de guardarlos en Poladent.</p>
+<p id="sync-message" role="status" aria-live="polite"></p>
+<form id="sync-login" class="admin-form">
+<h2>Acceso privado</h2>
+<label>Correo<input id="sync-email" type="email" autocomplete="username" required></label>
+<label>Contraseña<input id="sync-password" type="password" autocomplete="current-password" required></label>
+<button type="submit" class="primary">Entrar</button>
+</form>
+<section id="sync-workspace" hidden>
+<div class="sync-nav"><a class="brand-admin-link" href="admin.html">Productos</a><a class="brand-admin-link" href="precios.html">Precios y BCV</a><button id="sync-logout" type="button">Cerrar sesión</button></div>
+<section class="sync-panel">
+<h2>1. Seleccionar respaldo</h2>
+<label class="sync-upload">Respaldo Axiloop (.zip)<input id="sync-file" type="file" accept=".zip,application/zip"></label>
+<p class="sync-muted">Solo se leen inventario, marcas, categorías y enlaces de fotografías. El ZIP se abre en este dispositivo; los clientes, ventas, costos y contabilidad no se importan.</p>
+<button id="sync-analyze" type="button" class="primary" disabled>Analizar sin guardar</button>
+</section>
+<section id="sync-review" hidden>
+<div class="sync-title-row"><h2>2. Revisar cambios</h2><span id="sync-source" class="sync-muted"></span></div>
+<div id="sync-metrics" class="sync-metrics" aria-label="Resumen del respaldo"></div>
+<section class="sync-panel sync-options">
+<h3>Reglas de sincronización</h3>
+<p>Se usa únicamente el precio de venta en USD. Los precios cero o de otras monedas se omiten. Las fotos y descripciones actuales se conservan. Los enlaces nuevos de fotos no se comprueban automáticamente; puedes abrirlos en la revisión.</p>
+<label><input type="checkbox" id="sync-publish"> Publicar fichas nuevas o previamente importadas por Axiloop que estén ocultas y tengan fotografía. Confirmo que estos productos pueden ofrecerse al público; no convierte el estado activo de Axiloop en una existencia comprobada.</label>
+<label><input type="checkbox" id="sync-stock" disabled> Actualizar disponibilidad con cantidades explícitas del archivo.</label>
+<p id="sync-stock-note" class="sync-muted"></p>
+<label><input type="checkbox" id="sync-inactive"> Ocultar artículos ya vinculados que Axiloop marque inactivos.</label>
+<p class="sync-muted">Las coincidencias por nombre y marca se muestran para confirmación individual. Las fichas sin foto se guardan ocultas. No se envían notificaciones de productos.</p>
+</section>
+<section class="sync-panel">
+<div class="sync-filters">
+<label>Buscar por nombre, marca o código<input id="sync-search" type="search" placeholder="Buscar producto" autocomplete="off"></label>
+<label>Mostrar<select id="sync-filter"><option value="changes">Cambios pendientes</option><option value="all">Todos</option><option value="new">Nuevos</option><option value="update">Actualizaciones o vínculos</option><option value="missing">Sin foto</option><option value="skip">Omitidos / por revisar</option><option value="same">Sin cambios</option><option value="selected">Seleccionados</option></select></label>
+</div>
+<div class="sync-title-row"><p id="sync-count" role="status"></p><div class="sync-buttons"><button type="button" id="sync-select-safe">Seleccionar nuevos y vinculados</button><button type="button" id="sync-clear">Quitar selección</button></div></div>
+<div id="sync-list"></div>
+<button id="sync-more" type="button" hidden>Mostrar más productos</button>
+</section>
+<section class="sync-panel sync-final">
+<h2>3. Confirmar y guardar</h2>
+<p id="sync-summary" role="status"></p>
+<label><input type="checkbox" id="sync-confirm"> He revisado las fichas seleccionadas, los precios, el estado y los vínculos. Entiendo que las fichas visibles se actualizarán en el catálogo.</label>
+<button id="sync-apply" class="primary" type="button" disabled>Aplicar cambios seleccionados</button>
+<p id="sync-progress" role="status" aria-live="polite"></p>
+</section>
+</section>
+</section>
+<dialog id="sync-link-dialog" class="sync-link-dialog">
+  <h2>Vincular con una ficha existente</h2>
+  <p id="sync-link-title"></p>
+  <label>Buscar en Poladent<input id="sync-link-search" type="search" placeholder="Nombre, marca o descripción"></label>
+  <div id="sync-link-list"></div>
+  <div class="sync-buttons"><button id="sync-link-reset" type="button">Quitar vínculo manual</button><button id="sync-link-close" type="button">Cerrar</button></div>
+</dialog>
+</main>
+<script src="config.js"></script>
+<script type="module" src="inventory-sync-admin.js?v=20270102-inventario1"></script>
+</body>
+</html>
