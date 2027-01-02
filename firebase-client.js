@@ -342,7 +342,7 @@ function sanitize(body) {
     updated_at: new Date().toISOString()
   };
 }
-export async function saveProduct(id, body) {
+export async function saveProduct(id, body, prepared=null) {
   await adminCheck();
   const product = sanitize(body);
   if (!product.name || !product.brand || !['available', 'sold_out', 'hidden'].includes(product.status)) throw Error('Completa el nombre, marca y estado válido.');
@@ -354,7 +354,15 @@ export async function saveProduct(id, body) {
   const barcode=prior.axiloop_barcode;
   // Al editar manualmente, retener el archivo original en privado. Un cambio
   // de fotografía invalida el recorte preparado (puede ser otro producto).
-  const photoVersion=retainPhotoVersion(prior,product);
+  let photoVersion=retainPhotoVersion(prior,product);
+  if(prepared){
+   assertPreparedPhoto(prepared);
+   if(product.image_url!==prepared.composite.url||(product.image_path||null)!==(prepared.composite.path||null))throw Error('La foto preparada no coincide con la ficha.');
+   if(id&&(String(prior.image_url||'')!==String(prepared.expectedURL||'')||(prior.image_path||null)!==(prepared.expectedPath||null)))throw Error('La foto anterior cambió. Recarga antes de guardar.');
+   const currentTemplate=await getPhotoTemplate();
+   if(currentTemplate.revision!==prepared.revision)throw Error('El fondo cambió. Vuelve a preparar la fotografía.');
+   photoVersion={...photoVersion,...newPhotoSource(prior,prepared.original),...preparedPhotoFields(prepared)};
+  }
 
   const batch = writeBatch(db);
   markCatalogActive(batch);
@@ -907,7 +915,20 @@ export async function applyInventorySync(rows, onProgress=()=>{}){
 // originales/recortes viven únicamente en el inventario privado.
 const PHOTO_TEMPLATE_DOC='_photo_template';
 const photoHTTPS=url=>typeof url==='string'&&/^https:\/\//.test(url);
-const PHOTO_PRIVATE_FIELDS=['photo_original_url','photo_original_path','photo_cutout_url','photo_cutout_path','photo_template_revision','photo_layout'];
+const PHOTO_PRIVATE_FIELDS=['photo_original_url','photo_original_path','photo_cutout_url','photo_cutout_path','photo_template_revision','photo_layout','photo_history'];
+function assertPreparedPhoto({original,composite,cutout,revision,layout}){
+ if(!photoHTTPS(original?.url)||!photoHTTPS(composite?.url)||!photoHTTPS(cutout?.url)||!revision||!layout||!Number.isFinite(layout.scale)||!Number.isFinite(layout.anchor)||layout.scale<.2||layout.scale>.95||layout.anchor<.5||layout.anchor>.98)throw Error('La fotografía preparada no es válida. Vuelve a revisarla.');
+}
+function preparedPhotoFields({cutout,revision,layout}){
+ return {photo_cutout_url:cutout.url,photo_cutout_path:cutout.path||null,photo_template_revision:revision,photo_layout:{scale:layout.scale,anchor:layout.anchor}};
+}
+function newPhotoSource(prior,original){
+ const history=Array.isArray(prior.photo_history)?prior.photo_history.slice(-19):[];
+ if(prior.image_url){
+  history.push({image_url:prior.image_url,image_path:prior.image_path||null,original_url:prior.photo_original_url||prior.image_url,original_path:prior.photo_original_url?(prior.photo_original_path||null):(prior.image_path||null),cutout_url:prior.photo_cutout_url||null,cutout_path:prior.photo_cutout_path||null,recorded_at:new Date().toISOString()});
+ }
+ return {photo_original_url:original.url,photo_original_path:original.path||null,photo_history:history};
+}
 function retainPhotoVersion(prior,next){
  const kept={};
  for(const k of PHOTO_PRIVATE_FIELDS)if(Object.hasOwn(prior,k))kept[k]=prior[k];
@@ -943,9 +964,10 @@ export async function savePhotoTemplate(image,expectedRevision){
   return template;
  });
 }
-export async function savePreparedProductPhoto({id,expectedURL,expectedPath,composite,cutout,revision,layout,restore=false}){
+export async function savePreparedProductPhoto({id,expectedURL,expectedPath,composite,cutout,revision,layout,restore=false,original=null}){
  await adminCheck();
  if(!id||typeof id!=='string'||!photoHTTPS(composite?.url)&&!restore)throw Error('No hay una fotografía válida.');
+ if(original&&!restore)assertPreparedPhoto({original,composite,cutout,revision,layout});
  if(!restore&&(!photoHTTPS(cutout?.url)||!revision||!layout||!Number.isFinite(layout.scale)||!Number.isFinite(layout.anchor)||layout.scale<0.2||layout.scale>0.95||layout.anchor<0.5||layout.anchor>0.98))throw Error('Revisa el recorte preparado.');
  return runTransaction(db,async tx=>{
   const productRef=doc(db,'catalogProducts',id),publicRef=doc(db,'catalogPublic',id);
@@ -964,11 +986,12 @@ export async function savePreparedProductPhoto({id,expectedURL,expectedPath,comp
   const path=restore?old.photo_original_path||null:composite.path||null;
   if(!photoHTTPS(url)&&old.status!=='hidden')throw Error('Una ficha visible necesita fotografía. Ocúltala antes de restaurar una foto vacía.');
   const patch={image_url:url||'',image_path:path,updated_at:new Date().toISOString()};
-  if(!Object.hasOwn(old,'photo_original_url')){
+  if(!restore&&original)Object.assign(patch,newPhotoSource(old,original));
+  else if(!Object.hasOwn(old,'photo_original_url')){
     patch.photo_original_url=old.image_url||'';patch.photo_original_path=old.image_path||null;
   }
   if(restore)patch.photo_template_revision=null;
-  else Object.assign(patch,{photo_cutout_url:cutout.url,photo_cutout_path:cutout.path||null,photo_template_revision:revision,photo_layout:{scale:layout.scale,anchor:layout.anchor}});
+  else Object.assign(patch,preparedPhotoFields({cutout,revision,layout}));
   tx.update(productRef,patch);
   if(old.status!=='hidden'){
     if(!publicSnap.exists())throw Error('No se encontró la ficha pública. Actualiza el inventario antes de editar.');

@@ -11,8 +11,8 @@ export async function imageBitmapFor(source,{signal}={}){
   if(!result.ok)throw Error('No se pudo abrir la imagen. Comprueba el enlace.');
   blob=await result.blob();
  }
- if(!blob||blob.size>MAX_BYTES||!['image/png','image/webp','image/jpeg','image/avif'].includes(blob.type))throw Error('Formato o tamaño no compatible (PNG, WebP, JPEG o AVIF, hasta 20 MB).');
- const bitmap=await createImageBitmap(blob);
+ if(!blob||blob.size>MAX_BYTES||!['image/png','image/webp','image/jpeg','image/avif','image/heic','image/heif'].includes(blob.type))throw Error('Formato o tamaño no compatible (PNG, WebP, JPEG o AVIF, hasta 20 MB).');
+ let bitmap;try{bitmap=await createImageBitmap(blob);}catch{throw Error('No se pudo abrir la imagen. En iPhone, usa una foto JPEG o un formato compatible.');}
  if(bitmap.width<20||bitmap.height<20||bitmap.width*bitmap.height>40000000){bitmap.close();throw Error('Dimensiones de imagen inválidas.');}
  return bitmap;
 }
@@ -61,6 +61,48 @@ export function removeLightBorder(data,w,h){
 export async function prepareLightBackground(source){
  const {surface,ctx,w,h}=await sourceSurface(source),im=ctx.getImageData(0,0,w,h);
  removeLightBorder(im.data,w,h);ctx.putImageData(im,0,0);return trimTransparent(surface);
+}
+// Recorte de fotografías recién tomadas: se prueba únicamente con un perímetro
+// liso que contraste con el objeto. No se extrapolan píxeles ni se modifica RGB.
+export function removeUniformBorder(data,w,h){
+ if(w<20||h<20||data.length!==w*h*4)throw Error('La fotografía es demasiado pequeña.');
+ const edge=[];
+ for(let x=0;x<w;x++){edge.push(x,(h-1)*w+x);}
+ for(let y=1;y<h-1;y++)edge.push(y*w,y*w+w-1);
+ const channels=[[],[],[]];
+ for(const i of edge){const j=i*4;for(let k=0;k<3;k++)channels[k].push(data[j+k]);}
+ const bg=channels.map(values=>{values.sort((a,b)=>a-b);return values[Math.floor(values.length/2)];});
+ const distance=i=>{const j=i*4;return Math.max(Math.abs(bg[0]-data[j]),Math.abs(bg[1]-data[j+1]),Math.abs(bg[2]-data[j+2]));};
+ const near=i=>data[i*4+3]<8||distance(i)<=15;
+ if(edge.filter(near).length/edge.length<.96)throw Error('El fondo no es lo bastante uniforme. Toma otra foto sobre una superficie lisa y de color contrastante.');
+ const seen=new Uint8Array(w*h),queue=new Uint32Array(w*h);let head=0,tail=0;
+ const add=i=>{if(!seen[i]&&near(i)){seen[i]=1;queue[tail++]=i;}};
+ for(const i of edge)add(i);
+ while(head<tail){const i=queue[head++],x=i%w,y=Math.floor(i/w);
+  if(x)add(i-1);if(x<w-1)add(i+1);if(y)add(i-w);if(y<h-1)add(i+w);
+ }
+ if(tail<w*h*.12||tail>w*h*.975)throw Error('No se distingue suficientemente el producto del fondo. Usa más contraste y deja espacio alrededor.');
+ // No recortar una foto que ya presenta un producto cortado por el encuadre.
+ let l=w,r=-1,t=h,b=-1,highContrast=0,remaining=0;
+ for(let i=0;i<w*h;i++){if(seen[i]||data[i*4+3]<8)continue;const x=i%w,y=Math.floor(i/w);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);remaining++;if(distance(i)>35)highContrast++;}
+ if(l<Math.max(1,w*.005)||r>=w-1-Math.max(1,w*.005)||t<Math.max(1,h*.005)||b>=h-1-Math.max(1,h*.005)||remaining<1||highContrast/remaining<.35)throw Error('No puedo confirmar un contorno completo. Centra el producto, aléjate un poco y usa un fondo contrastante.');
+ for(let k=0;k<tail;k++)data[queue[k]*4+3]=0;
+ return tail;
+}
+export async function prepareOriginalPhoto(source){return (await sourceSurface(source)).surface;}
+export async function prepareAutomaticPhoto(source){
+ const {surface,ctx,w,h}=await sourceSurface(source);
+ const original=canvas(w,h);original.getContext('2d').drawImage(surface,0,0);
+ const im=ctx.getImageData(0,0,w,h);
+ let transparent=0;for(let i=3;i<im.data.length;i+=4)if(im.data[i]<8)transparent++;
+ let method='transparencia';
+ if(transparent<w*h*.01){removeUniformBorder(im.data,w,h);ctx.putImageData(im,0,0);method='fondo uniforme';}
+ const cutout=trimTransparent(surface);
+ const ratio=cutout.width/cutout.height;
+ // Los objetos horizontales se centran un poco más; los altos se apoyan
+ // sobre la plataforma. Siempre se usa una única escala para ambos ejes.
+ const layout={scale:.82,anchor:ratio>1.35?.80:.90};
+ return {original,cutout,layout,method};
 }
 export async function prepareBackground(source){
  const bitmap=await imageBitmapFor(source);

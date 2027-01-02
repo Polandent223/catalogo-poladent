@@ -1,7 +1,7 @@
 // Mantiene funcionando la edición con Supabase y permite adoptar Firebase sin afectar GitHub Pages.
 const firebaseConfig = window.CATALOGO_FIREBASE || {};
 const usingFirebase = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
-const client = await import(usingFirebase ? './firebase-client.js?v=20270102-fotos1' : './data-client.js');
+const client = await import(usingFirebase ? './firebase-client.js?v=20270102-camera1' : './data-client.js');
 
 export const configured = client.configured;
 export const signedIn = client.signedIn;
@@ -20,8 +20,9 @@ export async function adminCheck() {
   if (!admins.length) throw Error('Esta cuenta no está autorizada para administrar el catálogo.');
   return true;
 }
-export async function saveProduct(id, body) {
-  if (usingFirebase) return client.saveProduct(id, body);
+export async function saveProduct(id, body, prepared=null) {
+  if (usingFirebase) return client.saveProduct(id, body, prepared);
+  if(prepared)throw Error("La fotografía automática requiere Firebase.");
   return client.request('/rest/v1/catalog_products' + (id ? '?id=eq.' + encodeURIComponent(id) : ''), {
     method: id ? 'PATCH' : 'POST', body, auth: true
   });
@@ -150,3 +151,5 @@ export async function saveCustomerPortalEnabled(enabled){
 }
 
 
+
+export async function getPhotoTemplate(){if(!usingFirebase)throw Error("La fotografía automática requiere Firebase.");return client.getPhotoTemplate();}
