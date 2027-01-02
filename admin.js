@@ -1,4 +1,4 @@
-import{configured,login,logout,listProducts,getStorefrontSettings,listAdminOverview,uploadImage,validImage,saveProduct,publishProductNotice,publishGeneralNotice,deleteProduct,importProducts,removeImage,adminCheck,restoreSession,retryImageCleanups,getCustomerPortalAdminHealth,saveCustomerPortalEnabled}from'./catalog-service.js?v=20270102-inventario1';
+import{configured,login,logout,listProducts,getStorefrontSettings,listAdminOverview,uploadImage,validImage,saveProduct,publishProductNotice,publishGeneralNotice,deleteProduct,importProducts,removeImage,adminCheck,restoreSession,retryImageCleanups,getCustomerPortalAdminHealth,saveCustomerPortalEnabled}from'./catalog-service.js?v=20270102-fotos1';
 import{initBulkImport}from'./bulk-import.js';
 import{filterAdminProducts}from'./admin-product-filters.js';
 const $=s=>document.querySelector(s),message=$('#admin-message'),form=$('#product-form');let products=[],editing=null,busy=false,visibleLimit=24,productAreas=[];
@@ -203,4 +203,5 @@ $('#import-adalta').onclick=async()=>{if(busy)return;const source=paginas.filter
 if(!configured){$('#setup-notice').hidden=false;$('#login-form').hidden=true}else{restoreSession().then(ok=>{if(ok)showWorkspace().catch(e=>{logout();tell(e.message,true)})}).catch(e=>tell(e.message,true))}
 
 initBulkImport({getProducts:()=>products, refresh, lock, uploadImage, removeImage, importProducts, tell});
+
 

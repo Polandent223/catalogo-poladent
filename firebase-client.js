@@ -350,10 +350,15 @@ export async function saveProduct(id, body) {
   const key = id || doc(collection(db, 'catalogProducts')).id;
   const previous = id ? await getDoc(doc(db,'catalogProducts',key)) : null;
   if(id&&!previous.exists())throw Error('El producto cambió o ya no existe. Recarga el inventario.');
-  const barcode=previous?.data()?.axiloop_barcode;
+  const prior=previous?.data()||{};
+  const barcode=prior.axiloop_barcode;
+  // Al editar manualmente, retener el archivo original en privado. Un cambio
+  // de fotografía invalida el recorte preparado (puede ser otro producto).
+  const photoVersion=retainPhotoVersion(prior,product);
+
   const batch = writeBatch(db);
   markCatalogActive(batch);
-  batch.set(doc(db, 'catalogProducts', key), barcode?{...product,axiloop_barcode:barcode}:product);
+  batch.set(doc(db, 'catalogProducts', key), {...product,...photoVersion,...(barcode?{axiloop_barcode:barcode}:{})});
   const [pricing,publicContacts]=await Promise.all([
    getPricingSettings(),getDoc(doc(db,'catalogPublic',CONTACTS_DOC))
   ]);
@@ -895,4 +900,84 @@ export async function applyInventorySync(rows, onProgress=()=>{}){
     throw Object.assign(Error('Sincronización detenida. '+completed+' de '+rows.length+' fichas guardadas. Analiza de nuevo para continuar sin duplicar. '+error.message),{completed});
   }
   return {completed};
+}
+
+
+// Gestión no destructiva de fotografías. El fondo global y las referencias
+// originales/recortes viven únicamente en el inventario privado.
+const PHOTO_TEMPLATE_DOC='_photo_template';
+const photoHTTPS=url=>typeof url==='string'&&/^https:\/\//.test(url);
+const PHOTO_PRIVATE_FIELDS=['photo_original_url','photo_original_path','photo_cutout_url','photo_cutout_path','photo_template_revision','photo_layout'];
+function retainPhotoVersion(prior,next){
+ const kept={};
+ for(const k of PHOTO_PRIVATE_FIELDS)if(Object.hasOwn(prior,k))kept[k]=prior[k];
+ if(prior.image_url&&prior.image_url!==next.image_url){
+   if(!Object.hasOwn(kept,'photo_original_url')){
+     kept.photo_original_url=prior.image_url;kept.photo_original_path=prior.image_path||null;
+   }
+   // Una sustitución manual conserva el original pero no reutiliza a ciegas
+   // el recorte de un archivo que podría mostrar otra presentación.
+   delete kept.photo_cutout_url;delete kept.photo_cutout_path;delete kept.photo_layout;delete kept.photo_template_revision;
+ }
+ return kept;
+}
+function defaultPhotoTemplate(){
+ return {url:new URL('imagenes/fondo-poladent.png',location.href).href,path:null,revision:'poladent-original-20270102'};
+}
+export async function getPhotoTemplate(){
+ await adminCheck();
+ const snap=await getDoc(doc(db,'catalogProducts',PHOTO_TEMPLATE_DOC));
+ const data=snap.exists()?snap.data():{};
+ return photoHTTPS(data.url)&&data.revision?{url:data.url,path:data.path||null,revision:String(data.revision)}:defaultPhotoTemplate();
+}
+export async function savePhotoTemplate(image,expectedRevision){
+ await adminCheck();
+ if(!photoHTTPS(image?.url))throw Error('El fondo debe tener una URL HTTPS.');
+ const reference=doc(db,'catalogProducts',PHOTO_TEMPLATE_DOC);
+ return runTransaction(db,async tx=>{
+  const snap=await tx.get(reference),data=snap.exists()?snap.data():{};
+  const current=data.revision||defaultPhotoTemplate().revision;
+  if(current!==expectedRevision)throw Error('Otro administrador cambió el fondo. Recarga la página.');
+  const template={url:image.url,path:image.path||null,revision:crypto.randomUUID()};
+  tx.set(reference,{kind:'contact_settings',...template,updated_at:new Date().toISOString()});
+  return template;
+ });
+}
+export async function savePreparedProductPhoto({id,expectedURL,expectedPath,composite,cutout,revision,layout,restore=false}){
+ await adminCheck();
+ if(!id||typeof id!=='string'||!photoHTTPS(composite?.url)&&!restore)throw Error('No hay una fotografía válida.');
+ if(!restore&&(!photoHTTPS(cutout?.url)||!revision||!layout||!Number.isFinite(layout.scale)||!Number.isFinite(layout.anchor)||layout.scale<0.2||layout.scale>0.95||layout.anchor<0.5||layout.anchor>0.98))throw Error('Revisa el recorte preparado.');
+ return runTransaction(db,async tx=>{
+  const productRef=doc(db,'catalogProducts',id),publicRef=doc(db,'catalogPublic',id);
+  const [snapshot,publicSnap,privateContacts,publicContacts,templateSnap]=await Promise.all([
+    tx.get(productRef),tx.get(publicRef),tx.get(doc(db,'catalogProducts',CONTACTS_DOC)),
+    tx.get(doc(db,'catalogPublic',CONTACTS_DOC)),tx.get(doc(db,'catalogProducts',PHOTO_TEMPLATE_DOC))
+  ]);
+  const old=snapshot.data();
+  if(!snapshot.exists()||old.kind||!old.name||!old.brand)throw Error('La ficha ya no existe.');
+  if(String(old.image_url||'')!==String(expectedURL||'')||(old.image_path||null)!==(expectedPath||null))
+    throw Error('La fotografía cambió después de revisarla. Recarga la ficha.');
+  if(!restore&&(templateSnap.data()?.revision||defaultPhotoTemplate().revision)!==revision)
+    throw Error('El fondo cambió después de revisar la foto. Vuelve a preparar la vista previa.');
+  if(restore&&!Object.hasOwn(old,'photo_original_url'))throw Error('Esta ficha no tiene una fotografía original respaldada.');
+  const url=restore?old.photo_original_url:composite.url;
+  const path=restore?old.photo_original_path||null:composite.path||null;
+  if(!photoHTTPS(url)&&old.status!=='hidden')throw Error('Una ficha visible necesita fotografía. Ocúltala antes de restaurar una foto vacía.');
+  const patch={image_url:url||'',image_path:path,updated_at:new Date().toISOString()};
+  if(!Object.hasOwn(old,'photo_original_url')){
+    patch.photo_original_url=old.image_url||'';patch.photo_original_path=old.image_path||null;
+  }
+  if(restore)patch.photo_template_revision=null;
+  else Object.assign(patch,{photo_cutout_url:cutout.url,photo_cutout_path:cutout.path||null,photo_template_revision:revision,photo_layout:{scale:layout.scale,anchor:layout.anchor}});
+  tx.update(productRef,patch);
+  if(old.status!=='hidden'){
+    if(!publicSnap.exists())throw Error('No se encontró la ficha pública. Actualiza el inventario antes de editar.');
+    const publicPatch={image_url:patch.image_url,image_path:patch.image_path,updated_at:patch.updated_at};
+    tx.update(publicRef,publicPatch);
+    const pricing=privateContacts.data()?.pricing?.enabled===true;
+    queuePublicRecentChanges(tx,[[id,{...sanitize(old),...publicPatch}]],publicContacts.data()?.catalog_recent_products||{},pricing);
+    markCatalogActive(tx);
+  }
+  return {id,...patch};
+ });
 }
