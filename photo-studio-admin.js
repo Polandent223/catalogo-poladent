@@ -1,6 +1,6 @@
 import {configured,adminCheck,restoreSession,login,logout,listAdminOverview,uploadImage,getPhotoTemplate,savePhotoTemplate,savePreparedProductPhoto} from './firebase-client.js?v=20270102-fotos1';
-import {DEFAULT_LAYOUT,prepareBackground,prepareTransparent,composePhoto,imageFile} from './photo-studio-render.js?v=20270102-fotos2';
-import {eligiblePhotoProducts,inspectPhoto} from './photo-audit.js?v=20270102-fotos2';
+import {DEFAULT_LAYOUT,prepareBackground,prepareTransparent,prepareLightBackground,composePhoto,imageFile} from './photo-studio-render.js?v=20270102-fotos3';
+import {eligiblePhotoProducts,inspectPhoto} from './photo-audit.js?v=20270102-fotos3';
 const $=s=>document.querySelector(s);
 const message=(s,error=false)=>{$('#photo-message').textContent=s;$('#photo-message').className=error?'sync-error':'';};
 const batchMessage=s=>$('#photo-batch-status').textContent=s;
@@ -15,6 +15,7 @@ function updateControls(){
  $('#photo-save').disabled=busy||!current||!foreground||!template||!background||!!pendingBackground;
  $('#photo-load-saved').disabled=busy||!validURL(current?.photo_cutout_url);
  $('#photo-use-current').disabled=busy||!validURL(current?.image_url);
+ $('#photo-cut-light').disabled=busy||!validURL(current?.image_url);
  $('#photo-original').disabled=busy||!current||!Object.hasOwn(current,'photo_original_url')||current.image_url===current.photo_original_url;
  $('#photo-batch-analyze').disabled=busy||!$('#photo-batch-files').files.length;
  $('#photo-batch-apply').disabled=busy||!!pendingBackground||!$('#photo-batch-confirm').checked||!rows.some(r=>r.selected&&r.reviewed&&r.product);
@@ -103,14 +104,15 @@ $('#photo-save-background').onclick=async()=>{
  try{const saved=await uploadImage(pendingBackground);template=await savePhotoTemplate(saved,template.revision);await releaseLocalBackground();message('Nuevo fondo guardado. Puedes reaplicarlo a recortes aprobados.');}
  catch(e){message(e.message,true);}finally{lock(false);}
 };
-async function loadForeground(source,ref=null){
+async function loadForeground(source,ref=null,light=false){
  const token=++taskToken;foreground=null;cutoutRef=null;drawPreview();updateControls();
- try{const cut=await prepareTransparent(source);if(token!==taskToken)return;foreground=cut;cutoutRef=ref;drawPreview();message('Recorte listo. Ajusta el tamaño y revisa antes de guardar.');}
+ try{const cut=await (light?prepareLightBackground(source):prepareTransparent(source));if(token!==taskToken)return;foreground=cut;cutoutRef=ref;drawPreview();message(light?'Recorte de fondo blanco listo para revisar. Comprueba que no falte ninguna parte del producto.':'Recorte listo. Ajusta el tamaño y revisa antes de guardar.');}
  catch(e){if(token!==taskToken)return;foreground=null;cutoutRef=null;drawPreview();message(e.message,true);}
  finally{updateControls();}
 }
 $('#photo-cutout').onchange=()=>{const f=$('#photo-cutout').files[0];if(f&&current){batchCurrent=null;loadForeground(f);}};
 $('#photo-load-saved').onclick=()=>{if(current?.photo_cutout_url){batchCurrent=null;loadForeground(current.photo_cutout_url,{url:current.photo_cutout_url,path:current.photo_cutout_path||null});}};
+$('#photo-cut-light').onclick=()=>{if(current?.image_url){batchCurrent=null;loadForeground(current.image_url,null,true);}};
 $('#photo-use-current').onclick=()=>{if(current?.image_url){batchCurrent=null;loadForeground(current.image_url);}};
 for(const id of ['#photo-scale','#photo-anchor'])$(id).oninput=()=>{
  drawPreview();
@@ -170,7 +172,7 @@ async function previewBatch(row){
  $('#photo-scale').value=Math.round(row.layout.scale*100);$('#photo-anchor').value=Math.round(row.layout.anchor*100);
  lock(true);
  try{
-  foreground=await prepareTransparent(row.source);cutoutRef=row.ref||null;drawPreview();row.reviewed=true;row.selected=true;
+  foreground=await (row.mode==='light'?prepareLightBackground(row.source):prepareTransparent(row.source));cutoutRef=row.ref||null;drawPreview();row.reviewed=true;row.selected=true;
   $('#photo-batch-confirm').checked=false;$('#photo-detail').scrollIntoView({behavior:'smooth',block:'start'});
   message('Vista previa de «'+row.product.name+'». Puedes ajustar la posición antes de aplicar el lote.');
  }catch(e){row.reason=e.message;row.reviewed=false;row.selected=false;message(e.message,true);}
@@ -203,7 +205,7 @@ $('#photo-batch-apply').onclick=async()=>{
  try{
   for(const row of chosen){
    batchMessage('Guardando '+(done+1)+' de '+chosen.length+' · '+row.product.name);
-   const cut=await prepareTransparent(row.source);
+   const cut=await (row.mode==='light'?prepareLightBackground(row.source):prepareTransparent(row.source));
    await saveComposition(row.product,cut,row.ref||null,row.layout);
    row.selected=false;row.reviewed=false;row.reason='Guardada';done++;
   }
@@ -242,6 +244,7 @@ function renderAudit(){
  $('#photo-audit-start').disabled=auditRunning||busy||!counts.pending;
  $('#photo-audit-stop').disabled=!auditRunning;
  $('#photo-audit-transparent').disabled=auditRunning||busy||!counts.transparent;
+ $('#photo-audit-light').disabled=auditRunning||busy||!counts.opaque;
  const filter=$('#photo-audit-filter').value,q=$('#photo-audit-search').value.toLowerCase().trim();
  const matched=auditProducts.filter(p=>auditState(p).status===filter&&(!q||productLabel(p).toLowerCase().includes(q)));
  const list=$('#photo-audit-list');list.replaceChildren();
@@ -288,6 +291,12 @@ $('#photo-audit-transparent').onclick=()=>{
  rows=auditProducts.filter(p=>auditState(p).status==='transparent').map(p=>({name:productLabel(p),product:p,source:p.image_url,layout:{...DEFAULT_LAYOUT},reason:'',reviewed:false,selected:false}));
  limit=30;renderBatch();$('#photo-batch-area').scrollIntoView({behavior:'smooth',block:'start'});
  message('Lote de fotos transparentes preparado. Revisa las vistas previas y conserva el producto original.');
+};
+$('#photo-audit-light').onclick=()=>{
+ if(auditRunning||busy)return;
+ rows=auditProducts.filter(p=>auditState(p).status==='opaque').map(p=>({name:productLabel(p),product:p,source:p.image_url,mode:'light',layout:{...DEFAULT_LAYOUT},reason:'Probar fondo blanco; revisar producto completo',reviewed:false,selected:false}));
+ limit=30;renderBatch();$('#photo-batch-area').scrollIntoView({behavior:'smooth',block:'start'});
+ message('Lote de recortes asistidos. Se omitirán automáticamente los fondos no uniformes. Revisa los bordes y etiquetas de cada vista previa antes de guardar.');
 };
 if(!configured){$('#photo-login').hidden=true;message('Firebase no está configurado.',true);}
 else restoreSession().then(ok=>{if(ok)return openWorkspace();}).catch(e=>message(e.message,true));
