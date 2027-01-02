@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>Fotografías del catálogo | POLADENT</title>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="catalog-style.css"><link rel="stylesheet" href="inventory-sync.css?v=20270102-inventario1"><link rel="stylesheet" href="photo-studio.css?v=20270102-fotos2">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="catalog-style.css"><link rel="stylesheet" href="inventory-sync.css?v=20270102-inventario1"><link rel="stylesheet" href="photo-studio.css?v=20270102-fotos3">
 </head>
 <body>
 <header><a class="brand" href="./">POLADENT<span>CASA DENTAL</span></a><a href="admin.html">← Administrador</a></header>
@@ -26,7 +26,7 @@
 <h2>Fotografías del inventario importado</h2>
 <p>Comprueba las imágenes de las fichas ocultas de Axiloop y separa las que ya tienen transparencia de las que necesitan un recorte. No modifica productos ni publica nada.</p>
 <div class="sync-metrics" id="photo-audit-metrics" aria-label="Estado de las fotografías"></div>
-<div class="sync-buttons"><button id="photo-audit-start" class="primary" type="button">Comprobar fotografías</button><button id="photo-audit-stop" type="button" disabled>Pausar</button><button id="photo-audit-transparent" type="button" disabled>Preparar lote de fotos transparentes</button></div>
+<div class="sync-buttons"><button id="photo-audit-start" class="primary" type="button">Comprobar fotografías</button><button id="photo-audit-stop" type="button" disabled>Pausar</button><button id="photo-audit-transparent" type="button" disabled>Preparar lote de fotos transparentes</button><button id="photo-audit-light" type="button" disabled>Preparar lote de fondos blancos</button></div>
 <p id="photo-audit-status" role="status" aria-live="polite"></p>
 <div class="sync-filters"><label>Resultado<select id="photo-audit-filter"><option value="transparent">Transparentes</option><option value="opaque">Necesitan recorte</option><option value="missing">Sin fotografía</option><option value="error">No comprobadas</option><option value="prepared">Preparadas</option><option value="pending">Pendientes</option></select></label>
 <label>Buscar<input id="photo-audit-search" type="search" placeholder="Nombre o código"></label></div>
@@ -49,9 +49,9 @@
  <p id="photo-detail-status" class="sync-muted"></p>
  <div class="sync-filters">
  <label>Recorte PNG o WebP transparente<input id="photo-cutout" type="file" accept="image/png,image/webp"></label>
- <div><button id="photo-load-saved" type="button" disabled>Reutilizar recorte guardado</button><button id="photo-use-current" type="button" disabled>Usar foto actual si es transparente</button></div>
+ <div><button id="photo-load-saved" type="button" disabled>Reutilizar recorte guardado</button><button id="photo-use-current" type="button" disabled>Usar foto actual si es transparente</button><button id="photo-cut-light" type="button" disabled>Probar recorte de fondo blanco</button></div>
  </div>
- <p class="sync-muted">Se conserva el producto recortado sin cambiar sus etiquetas. Los fondos complejos necesitan un recorte transparente previo. No se reemplaza automáticamente el contenido de las fotografías opacas.</p>
+ <p class="sync-muted">Se conserva el producto recortado sin cambiar sus etiquetas. El recorte de fondo blanco es una prueba asistida: elimina píxeles blancos conectados al borde, sin reconstruir el producto. Revisa bien bordes, colores y etiquetas; los fondos complejos requieren un recorte manual.</p>
  <div class="sync-filters">
  <label>Tamaño <span id="photo-scale-label">76%</span><input id="photo-scale" type="range" min="45" max="90" value="76"></label>
  <label>Posición inferior <span id="photo-anchor-label">92%</span><input id="photo-anchor" type="range" min="65" max="96" value="92"></label>
@@ -75,5 +75,5 @@
 </section>
 </section>
 </main>
-<script src="config.js"></script><script type="module" src="photo-studio-admin.js?v=20270102-fotos2"></script>
+<script src="config.js"></script><script type="module" src="photo-studio-admin.js?v=20270102-fotos3"></script>
 </body></html>
