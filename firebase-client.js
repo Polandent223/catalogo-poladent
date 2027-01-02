@@ -346,11 +346,14 @@ export async function saveProduct(id, body) {
   await adminCheck();
   const product = sanitize(body);
   if (!product.name || !product.brand || !['available', 'sold_out', 'hidden'].includes(product.status)) throw Error('Completa el nombre, marca y estado válido.');
-  if (!validImage(product.image_url)||!product.image_url.startsWith('https://')) throw Error('Necesitas una imagen pública HTTPS válida.');
+  if ((product.status!=='hidden'||product.image_url)&&(!validImage(product.image_url)||!product.image_url.startsWith('https://'))) throw Error('Necesitas una imagen pública HTTPS válida para publicar.');
   const key = id || doc(collection(db, 'catalogProducts')).id;
+  const previous = id ? await getDoc(doc(db,'catalogProducts',key)) : null;
+  if(id&&!previous.exists())throw Error('El producto cambió o ya no existe. Recarga el inventario.');
+  const barcode=previous?.data()?.axiloop_barcode;
   const batch = writeBatch(db);
   markCatalogActive(batch);
-  batch.set(doc(db, 'catalogProducts', key), product);
+  batch.set(doc(db, 'catalogProducts', key), barcode?{...product,axiloop_barcode:barcode}:product);
   const [pricing,publicContacts]=await Promise.all([
    getPricingSettings(),getDoc(doc(db,'catalogPublic',CONTACTS_DOC))
   ]);
@@ -831,3 +834,65 @@ async function adminPortalCall(name,data={}){
 }
 export const getCustomerPortalAdminHealth=()=>adminPortalCall('customerPortalAdminHealth');
 export const saveCustomerPortalEnabled=(enabled)=>adminPortalCall('customerPortalAdminSetEnabled',{enabled});
+
+
+// Sincronización Axiloop. Acceso protegido por las reglas privadas actuales.
+// Bloques reducidos, transacciones y comprobación de la ficha revisada.
+// Los enlaces se conservan en privado y nunca se mandan avisos masivos.
+export async function applyInventorySync(rows, onProgress=()=>{}){
+  await adminCheck();
+  const {productFingerprint}=await import('./inventory-sync.js?v=20270102-inventario1');
+  if(!Array.isArray(rows)||!rows.length||rows.length>5000)throw Error('Selecciona hasta 5.000 fichas.');
+  const ids=new Set(),codes=new Set();
+  for(const r of rows){
+    if(!['new','update'].includes(r.action)||!r.payload||!r.target||ids.has(r.target)||codes.has(r.barcode)||!/^[-A-Za-z0-9._]{1,64}$/.test(r.barcode)||r.payload.axiloop_barcode!==r.barcode||
+       r.action==='new'&&(r.target!=='axiloop-'+r.barcode||r.before!==null))throw Error('Revisión inválida o duplicada.');
+    ids.add(r.target);codes.add(r.barcode);
+  }
+  let completed=0;
+  try{
+    for(let offset=0;offset<rows.length;offset+=35){
+      const chunk=rows.slice(offset,offset+35);
+      await runTransaction(db,async tx=>{
+        const docs=await Promise.all(chunk.map(r=>tx.get(doc(db,'catalogProducts',r.target))));
+        const [privateContacts,publicContacts]=await Promise.all([
+          tx.get(doc(db,'catalogProducts',CONTACTS_DOC)),tx.get(doc(db,'catalogPublic',CONTACTS_DOC))
+        ]);
+        const pricing=privateContacts.exists()&&privateContacts.data().pricing?.enabled===true;
+        const changes=[];
+        for(let i=0;i<chunk.length;i++){
+          const row=chunk[i],snap=docs[i],current=snap.exists()?snap.data():null;
+          if(row.action==='new'&&current||row.action==='update'&&(!current||productFingerprint({id:row.target,...current})!==row.before))
+            throw Error('La ficha «'+row.name+'» cambió después de la revisión. Vuelve a analizar.');
+          const body=sanitize(row.payload);
+          if(!body.name||!body.brand||!['available','sold_out','hidden'].includes(body.status)||
+             ((body.status!=='hidden'||body.image_url)&&!/^https:\/\//.test(body.image_url))||
+             (row.active&&body.price_usd===null))throw Error('Ficha no válida: '+row.name);
+          const privateRef=doc(db,'catalogProducts',row.target),publicRef=doc(db,'catalogPublic',row.target);
+          if(current){
+            // No sustituir el nombre, descripción, foto existente, orden, área ni ajustes.
+            const patch={axiloop_barcode:row.barcode,price_usd:body.price_usd,status:body.status,updated_at:body.updated_at};
+            if(current.price_usd!==body.price_usd){patch.price_updated_at=body.updated_at;patch.price_batch=deleteField();}
+            if(!/^https:\/\//.test(current.image_url||'')&&body.image_url){patch.image_url=body.image_url;patch.image_path=null;}
+            tx.update(privateRef,patch);
+          }else tx.set(privateRef,{...body,axiloop_barcode:row.barcode});
+          if(body.status==='hidden'){
+            if(current&&current.status!=='hidden'){tx.delete(publicRef);changes.push([row.target,body]);}
+          }else{
+            const publicProduct={...body};if(!pricing)delete publicProduct.price_usd;
+            tx.set(publicRef,publicProduct);
+            changes.push([row.target,body]);
+          }
+        }
+        if(changes.length){
+          markCatalogActive(tx);
+          queuePublicRecentChanges(tx,changes,publicContacts.exists()?publicContacts.data().catalog_recent_products:{},pricing);
+        }
+      });
+      completed+=chunk.length;onProgress(completed,rows.length);
+    }
+  }catch(error){
+    throw Object.assign(Error('Sincronización detenida. '+completed+' de '+rows.length+' fichas guardadas. Analiza de nuevo para continuar sin duplicar. '+error.message),{completed});
+  }
+  return {completed};
+}
